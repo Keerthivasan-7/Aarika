@@ -1,5 +1,7 @@
 {
   "ui": {
+    "continueGuest": "Continue as guest",
+    "cloudLoading": "Connecting to your cloud account?",
     "googleSignIn": "Continue with Google",
     "googleSignInFailed": "Google sign-in didn’t finish. Try again.",
     "contactSetup": "Complete your account",
@@ -314,5 +316,28 @@
     "emptyTitle": "No report available",
     "emptyBody": "Complete a health check to generate your assessment report.",
     "loading": "Preparing your health assessment report…"
+  },
+  "care": {
+    "title": "Find care nearby",
+    "intro": "Find nearby hospitals and arrange a non-emergency visit.",
+    "hospitals": "Nearby hospitals",
+    "locationPrivacy": "Google Maps receives your approximate location or the area you enter when you open the search.",
+    "useLocation": "Use my location",
+    "locating": "Finding your location?",
+    "locationReady": "Location ready. Open Google Maps to see nearby hospitals.",
+    "locationFailed": "Location unavailable. Enter an area or let Google Maps use your location.",
+    "area": "City, neighbourhood or PIN code",
+    "searchMaps": "Search in Google Maps",
+    "appointments": "Book an appointment",
+    "bookingHelp": "Choose an option to book on the provider?s site or call the hospital. The provider confirms your appointment.",
+    "voiceHelp": "Say ?Maps?, ?ORS? or ?Practo?. Your browser may process your voice online. Say only the option name.",
+    "voiceButton": "Choose by voice",
+    "voiceUnknown": "Try saying ?Maps?, ?ORS? or ?Practo?, or select below.",
+    "voiceFailed": "Voice is unavailable. Select an option below.",
+    "choose": "Booking options",
+    "maps": "Find a hospital and call its appointment desk.",
+    "ors": "Book outpatient visits at participating government hospitals in India.",
+    "practo": "Find and book a visit with a participating doctor in India.",
+    "open": "Open {provider}"
   }
 }

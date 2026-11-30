@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("Google sign-in returns to private contact setup and saves both emergency numbers", async ({
+test("Get Started opens Google sign-in and returns to private contact setup", async ({
   page,
   baseURL,
 }) => {
@@ -69,7 +69,17 @@ test("Google sign-in returns to private contact setup and saves both emergency n
       await route.fulfill({ status: 201 });
     }
   });
-  await page.goto("/settings");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Let's Start" }).click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Get Started", exact: true })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeFocused();
   await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(
     page.getByRole("heading", { name: "Complete your account" }),
@@ -102,4 +112,10 @@ test("Google sign-in returns to private contact setup and saves both emergency n
   await page.getByRole("button", { name: "Remove contact details" }).click();
   await expect(page.getByText("Contact details removed.")).toBeVisible();
   expect(stored).toBeUndefined();
+  await page
+    .getByRole("button", { name: "Start health check", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Before we start" }),
+  ).toBeFocused();
 });

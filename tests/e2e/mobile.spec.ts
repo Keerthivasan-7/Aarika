@@ -120,7 +120,13 @@ test("tap-only guest check supports local consent, history and deletion", async 
     .getByRole("button", { name: "Get Started", exact: true })
     .first()
     .click();
-  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Continue as guest" }).click();
+  await expect(
+    page.getByRole("checkbox", { name: /Allow external voice processing/ }),
+  ).not.toBeChecked();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
     .getByRole("button", { name: "Cough or cold", exact: true })
@@ -301,6 +307,7 @@ test("permission denial gives a usable typed fallback", async ({ page }) => {
     .getByRole("button", { name: "Get Started", exact: true })
     .first()
     .click();
+  await page.getByRole("button", { name: "Continue as guest" }).click();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page

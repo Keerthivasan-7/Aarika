@@ -17,5 +17,7 @@ export default function backend(req: IncomingMessage, res: ServerResponse) {
   }
 
   req.url = url.pathname + url.search;
+  // Vercel's query getter captured the URL before the rewrite was normalized.
+  delete (req as IncomingMessage & { query?: unknown }).query;
   app(req, res);
 }

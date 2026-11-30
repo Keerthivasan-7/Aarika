@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import type { Copy, Language } from "../../../../packages/localization";
 import { usePreferences } from "../hooks/usePreferences";
 import { useCloud } from "../hooks/useCloud";
 import { localHistory } from "../repositories/history";
 import { LanguageChoices } from "./Shell";
 import { AccountContacts } from "./AccountContacts";
+import { SignInForm } from "./SignInForm";
 type SettingsProps = {
   copy: Copy;
   preferences: ReturnType<typeof usePreferences>[0];
@@ -12,6 +13,7 @@ type SettingsProps = {
   cloud: ReturnType<typeof useCloud>;
   onLanguage: (language: Language) => void;
   onDemo: () => void;
+  onStartCheck: () => void;
   voice: string;
 };
 export function Settings({
@@ -21,6 +23,7 @@ export function Settings({
   cloud,
   onLanguage,
   onDemo,
+  onStartCheck,
   voice,
 }: SettingsProps) {
   const t = copy.ui;
@@ -36,18 +39,6 @@ export function Settings({
     } finally {
       setBusy(false);
     }
-  }
-  function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    event.currentTarget.reset();
-    void run(async () => {
-      const { error } = await cloud.client!.auth.signInWithPassword({
-        email: String(data.get("email")),
-        password: String(data.get("password")),
-      });
-      if (error) throw error;
-    });
   }
   const repository = cloud.repository;
   return (
@@ -112,11 +103,18 @@ export function Settings({
       </section>
       <section className="settings-card stack">
         <h2 className="subheading">{t.cloud}</h2>
-        {!cloud.client ? (
+        {cloud.loading ? (
+          <p role="status" className="muted">
+            {t.cloudLoading}
+          </p>
+        ) : !cloud.client ? (
           <p className="muted">{t.cloudOff}</p>
         ) : cloud.session && repository ? (
           <>
             <p className="muted">{cloud.session.user.email}</p>
+            <button type="button" className="primary" onClick={onStartCheck}>
+              {t.start}
+            </button>
             <AccountContacts
               key={cloud.session.user.id}
               client={cloud.client}
@@ -170,44 +168,11 @@ export function Settings({
             </button>
           </>
         ) : (
-          <form className="stack" onSubmit={signIn}>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const { error } = await cloud.client!.auth.signInWithOAuth({
-                    provider: "google",
-                    options: {
-                      redirectTo: new URL("/settings", window.location.origin)
-                        .href,
-                    },
-                  });
-                  if (error) throw error;
-                })
-              }
-            >
-              {t.googleSignIn}
-            </button>
-            {cloud.signInFailed && <p role="alert">{t.googleSignInFailed}</p>}
-            <label>
-              {t.email}
-              <input name="email" type="email" autoComplete="email" required />
-            </label>
-            <label>
-              {t.password}
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-              />
-            </label>
-            <button className="secondary" disabled={busy}>
-              {t.signIn}
-            </button>
-          </form>
+          <SignInForm
+            client={cloud.client}
+            t={t}
+            signInFailed={cloud.signInFailed}
+          />
         )}
         <p role="status" className="feedback">
           {notice}

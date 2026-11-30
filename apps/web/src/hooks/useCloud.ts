@@ -3,6 +3,7 @@ import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import type { Capabilities } from "../../../../packages/contracts";
 import { getCapabilities, remoteHistory } from "../repositories/history";
 export function useCloud() {
+  const [loading, setLoading] = useState(true);
   const [capabilities, setCapabilities] = useState<Capabilities>();
   const [client, setClient] = useState<SupabaseClient>();
   const [session, setSession] = useState<Session | null>(null);
@@ -70,13 +71,17 @@ export function useCloud() {
           );
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
       cleanup?.();
     };
   }, []);
   return {
+    loading,
     capabilities,
     client,
     session,

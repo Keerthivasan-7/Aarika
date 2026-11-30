@@ -6,6 +6,11 @@ test("checks keyboard focus, 320px reflow and common WCAG rules", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
+  await page.locator(".fade-in-panel").evaluate(async (panel) => {
+    await Promise.all(
+      panel.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const welcomeResults = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
@@ -35,6 +40,11 @@ test("checks keyboard focus, 320px reflow and common WCAG rules", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(320);
+  await page.locator(".fade-in-panel").evaluate(async (panel) => {
+    await Promise.all(
+      panel.getAnimations().map((animation) => animation.finished),
+    );
+  });
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

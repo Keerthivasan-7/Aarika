@@ -130,6 +130,7 @@ async function openConversation(
     .getByRole("button", { name: "Get Started", exact: true })
     .first()
     .click();
+  await page.getByRole("button", { name: "Continue as guest" }).click();
   await page
     .getByRole("checkbox", { name: /Allow external voice processing/ })
     .check();

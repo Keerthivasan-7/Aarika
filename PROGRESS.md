@@ -141,3 +141,21 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Refined the UI across [styles.css](file:///C:/Projects/Aarika/apps/web/src/styles.css) and [index.html](file:///C:/Projects/Aarika/apps/web/index.html) with cohesive elevation tokens, tactile primary/option surfaces, tabular numerals on counters/numbers/metadata, accented transcript cards, focus states, and full Indic script heading line-height adjustments across Tamil, Telugu, Hindi, Malayalam, and Kannada.
 - Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 106 Vitest tests, and 32 Playwright mobile/conversation/account/WCAG browser tests (2 optional connected-cloud and screenshot cases skipped).
 - Known gaps: physical-phone voice recognition timing and audio playback responsiveness across all six languages remain to be tested on real devices.
+
+## Nearby hospitals, voice-assisted booking, and Google sign-in access
+
+- Home and Services link to **Find care nearby**. Guests can search Google Maps using approximate browser location, a city or PIN code, or Maps' nearby search. Location permission is requested only on tap. The search location stays in browser memory until the user opens Maps.
+- Voice or touch selects a hospital phone desk through Maps, ORS outpatient booking, or Practo. A separate tap opens the option. Availability and confirmation belong to the provider. All six interface languages include the new flow. Direct booking requires provider access such as the Practo Partner API.
+- Home links to Settings for Google sign-in when Supabase is configured. The hosted Supabase project redirects to Google for the local and production sign-in URLs, and its public schema and migration history are empty. Live use requires applying the existing migrations, configuring Vercel, and verifying the Google callback with a real account.
+- Type checking, lint, formatting, OpenAPI drift verification, the Vercel build, 106 automated tests, and 35 mobile browser tests passed. Two optional browser cases were skipped. The browser checks covered fictional Google OAuth, approximate location, denied location, and fictional voice selection. Physical-phone speech and real provider booking remain unverified.
+
+### Production release
+
+- Applied all four repository migrations to Supabase project `fypkczgcwaqynsxpysqg` and verified that their recorded versions match the repository. All nine Aarika tables have row-level security. The live Data API rejected a guest request to read account contacts.
+- Added the Supabase URL and publishable key to the Vercel production environment. Vercel deployment `dpl_HGjnhaA4ohnv3ZSK3Bz5JjizB7sk` is live at `https://aarika-two.vercel.app`. The production API health and capability checks passed, as did nearby hospital search and ORS selection using fictional location and speech.
+- Set the Supabase Auth site URL to the production domain and allowed the exact production and local Settings callbacks. Verified that live Google sign-in starts PKCE and that a simulated cancellation through the hosted Supabase callback returns to production Settings and shows the retry message. A successful real-account callback and contact save remain unverified in production.
+
+### Hosted cloud history diagnosis
+
+- Production advertises a connected Supabase project, but a normal History request returns `400 INVALID_INPUT` before authentication. The Vercel request helper retains the original rewrite query and its internal routing parameter after Aarika normalizes the URL. The local fix lets Express parse the normalized query and keeps strict validation of caller parameters.
+- The regression reproduced the hosted `400` before the fix and now reaches authentication for a valid History query while rejecting duplicate offsets. Type checking, lint, formatting, OpenAPI drift verification, the Vercel build, 107 automated tests, and 11 relevant mobile browser tests passed. Production deployment and an authenticated live save remain pending.

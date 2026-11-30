@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { once } from "node:events";
+import { parse } from "node:querystring";
 import { createApp } from "../../apps/api/src/app";
 import { config } from "../../apps/api/src/config";
 import { synthesizePrompt } from "../../apps/api/src/services/elevenlabs";
@@ -77,6 +78,34 @@ const error = async (response: Response, status: number, code: string) => {
   expect(response.headers.get("cache-control")).toBe("no-store");
 };
 describe("API version 1", () => {
+  it("validates History query parameters after removing Vercel rewrite metadata", async () => {
+    vi.stubEnv("SUPABASE_URL", connected.SUPABASE_URL);
+    vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", connected.SUPABASE_PUBLISHABLE_KEY);
+    try {
+      const { default: backend } = await import("../../apps/api/src/vercel");
+      server = createServer((req, res) => {
+        const query = new URL(req.url!, "http://localhost").search.slice(1);
+        Object.defineProperty(req, "query", {
+          configurable: true,
+          get: () => parse(query),
+        });
+        backend(req, res);
+      }).listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string")
+        throw Error("Missing API address");
+      const url = `http://127.0.0.1:${address.port}/api/backend?__aarika_path=consultations`;
+      await error(await fetch(url + "&offset=0"), 401, "UNAUTHENTICATED");
+      await error(
+        await fetch(url + "&offset=0&offset=1"),
+        400,
+        "INVALID_INPUT",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("accepts structured timings for reported symptoms only", async () => {
     const save = vi.fn(async () => {});
     const call = await start(connected, {

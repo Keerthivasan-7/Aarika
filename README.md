@@ -79,6 +79,14 @@ The [acceptance report](PROGRESS.md) records actual results. The interface and d
 
 Configure the Google OAuth web client in Supabase Auth. In Google Cloud, add the Supabase callback URL shown by the Google provider. In Supabase Auth, set the site URL and allow the exact Aarika redirect URLs, such as `http://localhost:3000/settings` and `https://aarika-two.vercel.app/settings`. Keep the Google client secret in Supabase Auth. Apply the account contacts migration before enabling the feature in a connected deployment. Use Settings to test the first sign-in and contact form. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
 
+When Supabase is configured, **Sign in** on the home page opens Settings, where users can continue with Google. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the server environment. A fresh database needs all repository migrations. For the connected Aarika project, the URL is `https://fypkczgcwaqynsxpysqg.supabase.co`.
+
+## Find care nearby
+
+Open **Find care nearby** from Home or Services. The hospital search uses approximate browser location with permission, a typed area or PIN code, or Google Maps' own nearby search. Google Maps provides the listings, directions and available phone numbers. This uses a Maps link and needs no API key. [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
+
+Say **Maps**, **ORS** or **Practo**, or select an option on screen, then open the selected service. Use the hospital's phone listing to call its appointment desk, ORS for participating government hospital outpatient visits in India, or Practo for participating clinicians. These services check availability and confirm appointments. Direct in-app booking would require an authorized provider integration such as the Practo Partner API. [ORS patient FAQ](https://ors.nic.in/faq.html) · [Practo Partner API](https://help.practo.com/partner-api/practo-api-program-terms-and-conditions/)
+
 ## Vercel deployment
 
 Import the repository root as a Vercel project. The checked-in `vercel.json` builds the Vite application, publishes `dist/web`, and routes `/api/v1/*` to the Express function. The same build keeps direct visits to Settings and History and serves the service worker from the root.

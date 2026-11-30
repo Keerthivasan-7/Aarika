@@ -66,7 +66,7 @@ export function createApp(
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "DENY",
-      "Permissions-Policy": "microphone=(self), camera=(), geolocation=()",
+      "Permissions-Policy": "microphone=(self), camera=(), geolocation=(self)",
     });
     if (config.mode !== "development")
       res.set(

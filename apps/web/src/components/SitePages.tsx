@@ -24,7 +24,13 @@ import {
 } from "../../../../packages/localization";
 import { Brand } from "./Shell";
 
-export type SitePage = "home" | "about" | "services" | "care" | "features" | "contact";
+export type SitePage =
+  | "home"
+  | "about"
+  | "services"
+  | "care"
+  | "features"
+  | "contact";
 
 export function WelcomeIllustration() {
   return (
@@ -242,10 +248,17 @@ export function HomePage({
             <a className="secondary cta-lg" href="#/care">
               {copy.care.title}
             </a>
+            <a className="text-button" href="#/about">
+              {s.learnMore}
+            </a>
             <button type="button" className="text-button" onClick={onDemo}>
               {t.demo}
             </button>
-            {accountLabel && <Link className="text-button" to="/settings">{accountLabel}</Link>}
+            {accountLabel && (
+              <Link className="text-button" to="/settings">
+                {accountLabel}
+              </Link>
+            )}
           </div>
         </div>
         <div className="hero-art">
@@ -408,7 +421,9 @@ export function ServicesPage({
           {copy.ui.start}
           <ArrowRight size={19} />
         </button>
-        <a className="secondary cta-lg" href="#/care">{copy.care.title}</a>
+        <a className="secondary cta-lg" href="#/care">
+          {copy.care.title}
+        </a>
       </div>
     </div>
   );

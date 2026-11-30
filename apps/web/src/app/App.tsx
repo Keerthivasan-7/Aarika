@@ -8,6 +8,7 @@ import {
   Hand,
   HeartPulse,
   Keyboard,
+  LogIn,
   Mic,
   Phone,
   Play,
@@ -98,12 +99,13 @@ import { Handoff } from "../components/Handoff";
 import { CarePage } from "../components/CarePage";
 import { History } from "../components/History";
 import { Settings } from "../components/Settings";
+import { SignInForm } from "../components/SignInForm";
 import { useCloud } from "../hooks/useCloud";
 import { usePreferences } from "../hooks/usePreferences";
 import { localHistory } from "../repositories/history";
 import { clarificationStyle } from "../services/conversationHelp";
 
-type Panel = "home" | "consent" | "check" | "demo";
+type Panel = "home" | "signIn" | "consent" | "check" | "demo";
 type Modal = "language" | "emergency" | undefined;
 type Demo = keyof typeof demos.en;
 const demoOrder: Demo[] = ["emergency", "fever", "cold", "failure", "mixed"];
@@ -405,6 +407,9 @@ export function App() {
     reset();
     navigate("/");
     setPanel(next);
+  }
+  function startCheck() {
+    open(cloud.session ? "consent" : "signIn");
   }
   function speakPresetOrDevice(
     lang: Language,
@@ -1330,6 +1335,7 @@ export function App() {
         cloud={cloud}
         onLanguage={selectLanguage}
         onDemo={() => open("demo")}
+        onStartCheck={() => open("consent")}
         voice={voiceLabel}
       />
     );
@@ -1375,15 +1381,20 @@ export function App() {
   else if (panel === "home")
     content =
       sitePage === "about" ? (
-        <AboutPage copy={copy} onStartCheck={() => open("consent")} />
+        <AboutPage copy={copy} onStartCheck={startCheck} />
       ) : sitePage === "services" ? (
-        <ServicesPage copy={copy} onStartCheck={() => open("consent")} />
+        <ServicesPage copy={copy} onStartCheck={startCheck} />
       ) : sitePage === "care" ? (
-        <CarePage key={language} copy={copy} language={language} paused={Boolean(modal)} />
+        <CarePage
+          key={language}
+          copy={copy}
+          language={language}
+          paused={Boolean(modal)}
+        />
       ) : sitePage === "features" ? (
         <FeaturesPage
           copy={copy}
-          onStartCheck={() => open("consent")}
+          onStartCheck={startCheck}
           onDemo={() => open("demo")}
         />
       ) : sitePage === "contact" ? (
@@ -1391,11 +1402,53 @@ export function App() {
       ) : (
         <HomePage
           copy={copy}
-          accountLabel={cloud.client ? (cloud.session ? t.cloud : t.signIn) : undefined}
-          onStartCheck={() => open("consent")}
+          accountLabel={
+            cloud.client ? (cloud.session ? t.cloud : t.signIn) : undefined
+          }
+          onStartCheck={startCheck}
           onDemo={() => open("demo")}
         />
       );
+  else if (panel === "signIn")
+    content = (
+      <div className="stack wide-gap">
+        <span className="screen-icon">
+          <LogIn size={28} aria-hidden="true" />
+        </span>
+        {header(t.signIn)}
+        {cloud.loading ? (
+          <p role="status" className="muted">
+            {t.cloudLoading}
+          </p>
+        ) : cloud.session ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => open("consent")}
+          >
+            {t.start}
+          </button>
+        ) : cloud.client ? (
+          <SignInForm
+            client={cloud.client}
+            t={t}
+            onSignedIn={() => navigate("/settings")}
+          />
+        ) : (
+          <p className="muted">{t.cloudOff}</p>
+        )}
+        {!cloud.session && (
+          <button
+            type="button"
+            className={cloud.client ? "secondary" : "primary"}
+            onClick={() => open("consent")}
+          >
+            {t.continueGuest}
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    );
   else if (panel === "consent")
     content = (
       <div className="stack wide-gap">
@@ -1933,7 +1986,7 @@ export function App() {
         sitePage={sitePage}
         pathname={pathname}
         onBack={back}
-        onStartCheck={() => open("consent")}
+        onStartCheck={startCheck}
         onOpenRoute={(route) => {
           reset();
           navigate(route);
