@@ -6,7 +6,7 @@ const symptoms = Object.keys(rules.phrases) as [
   keyof typeof rules.phrases,
   ...(keyof typeof rules.phrases)[],
 ];
-export const languageSchema = z.enum(["en", "ta", "te", "hi"]);
+export const languageSchema = z.enum(["en", "ta", "te", "hi", "ml", "kn"]);
 export const patientSchema = z.enum([
   "self",
   "mother",

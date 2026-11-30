@@ -14,5 +14,11 @@ it("labels every native language and exposes the selected option", () => {
   expect(
     screen.getByRole("button", { name: "हिन्दी" }).getAttribute("lang"),
   ).toBe("hi-IN");
-  expect(screen.getAllByRole("button")).toHaveLength(4);
+  expect(
+    screen.getByRole("button", { name: "മലയാളം" }).getAttribute("lang"),
+  ).toBe("ml-IN");
+  expect(
+    screen.getByRole("button", { name: "ಕನ್ನಡ" }).getAttribute("lang"),
+  ).toBe("kn-IN");
+  expect(screen.getAllByRole("button")).toHaveLength(6);
 });

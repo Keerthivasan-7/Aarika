@@ -867,7 +867,9 @@
               "en",
               "ta",
               "te",
-              "hi"
+              "hi",
+              "ml",
+              "kn"
             ]
           },
           "patient": {
@@ -1164,7 +1166,9 @@
                     "en",
                     "ta",
                     "te",
-                    "hi"
+                    "hi",
+                    "ml",
+                    "kn"
                   ]
                 },
                 "patient": {
@@ -1512,7 +1516,9 @@
               "en",
               "ta",
               "te",
-              "hi"
+              "hi",
+              "ml",
+              "kn"
             ]
           },
           "prompt": {

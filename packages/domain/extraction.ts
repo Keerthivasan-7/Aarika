@@ -39,6 +39,8 @@ const negation = any([
   "లేదు",
   "illa",
   "ledhu",
+  "ഇല്ല",
+  "ಇಲ್ಲ",
 ]);
 const uncertainty = any([
   "maybe",
@@ -77,8 +79,22 @@ const patientAliases: Record<Exclude<Patient, "unknown">, string[]> = {
     "मां",
     "அம்மா",
     "అమ్మ",
+    "അമ്മ",
+    "അമ്മയുടെ",
+    "ಅಮ್ಮ",
+    "ಅಮ್ಮನಿಗೆ",
   ],
-  father: ["father", "dad", "appa", "papa", "पापा", "அப்பா", "నాన్న"],
+  father: [
+    "father",
+    "dad",
+    "appa",
+    "papa",
+    "पापा",
+    "அப்பா",
+    "నాన్న",
+    "അച്ഛൻ",
+    "ತಂದೆ",
+  ],
   child: [
     "my child",
     "my son",
@@ -89,9 +105,11 @@ const patientAliases: Record<Exclude<Patient, "unknown">, string[]> = {
     "बच्चा",
     "குழந்தை",
     "పిల్ల",
+    "കുട്ടി",
+    "ಮಗು",
   ],
   other: ["friend", "sister", "brother", "wife", "husband"],
-  self: ["i", "myself", "मेरे", "எனக்கு", "నాకు"],
+  self: ["i", "myself", "मेरे", "எனக்கு", "నాకు", "എനിക്ക്", "ನನಗೆ"],
 };
 const numbers: Record<string, number> = {
   a: 1,
@@ -122,6 +140,12 @@ const numbers: Record<string, number> = {
   మూడు: 3,
   నాలుగు: 4,
   rendu: 2,
+  ഒരു: 1,
+  രണ്ട്: 2,
+  മൂന്ന്: 3,
+  ಒಂದು: 1,
+  ಎರಡು: 2,
+  ಮೂರು: 3,
 };
 const units: Record<Duration["unit"], string[]> = {
   hour: [
@@ -134,6 +158,8 @@ const units: Record<Duration["unit"], string[]> = {
     "மணிநேரம்",
     "గంటలు",
     "gantalu",
+    "മണിക്കൂർ",
+    "ಗಂಟೆ",
   ],
   day: [
     "days",
@@ -146,6 +172,10 @@ const units: Record<Duration["unit"], string[]> = {
     "రోజులు",
     "రోజు",
     "rojulu",
+    "ദിവസം",
+    "ദിവസമായി",
+    "ದಿನ",
+    "ದಿನದಿಂದ",
   ],
   week: [
     "weeks",
@@ -156,6 +186,8 @@ const units: Record<Duration["unit"], string[]> = {
     "வாரங்கள்",
     "వారం",
     "వారాలు",
+    "ആഴ്ച",
+    "ವಾರ",
   ],
 };
 const decimal = (text: string) =>

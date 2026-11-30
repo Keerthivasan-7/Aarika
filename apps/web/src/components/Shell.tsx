@@ -1,17 +1,15 @@
 import {
   Activity,
-  ArrowUpRight,
   ChevronLeft,
   ChevronDown,
   HeartPulse,
-  History,
-  House,
   Languages,
-  Settings,
+  Menu,
   Sparkles,
   Stethoscope,
+  X,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { NavLink } from "react-router-dom";
 import {
   languageNames,
@@ -19,6 +17,8 @@ import {
   type Copy,
   type Language,
 } from "../../../../packages/localization";
+import { SiteFooter, type SitePage } from "./SitePages";
+
 export function Brand() {
   return (
     <span className="brand">
@@ -31,81 +31,206 @@ export function Brand() {
     </span>
   );
 }
+
 export function Shell({
-  t,
+  copy,
   lang,
   panel,
+  onboarding,
+  sitePage,
+  pathname,
   children,
   onLanguage,
   onBack,
+  onStartCheck,
+  onOpenRoute,
   onEmergency,
+  emergencyRef,
 }: {
-  t: Copy["ui"];
+  copy: Copy;
   lang: Language;
   panel: boolean;
+  onboarding: boolean;
+  sitePage: SitePage;
+  pathname: string;
   children: ReactNode;
   onLanguage: () => void;
   onBack: () => void;
+  onStartCheck: () => void;
+  onOpenRoute: (path: "/history" | "/settings") => void;
   onEmergency: () => void;
+  emergencyRef: RefObject<HTMLButtonElement>;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const t = copy.ui;
+  const s = copy.site;
+  const navLinks: { page: SitePage; label: string; href: string }[] = [
+    { page: "home", label: t.home, href: "#/home" },
+    { page: "about", label: s.about, href: "#/about" },
+    { page: "services", label: s.services, href: "#/services" },
+    { page: "features", label: s.features, href: "#/features" },
+    { page: "contact", label: s.contact, href: "#/contact" },
+  ];
+  const isSitePage = !panel && !onboarding && pathname === "/";
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        {panel ? (
-          <button
-            className="icon-button"
-            type="button"
-            aria-label={t.back}
-            onClick={onBack}
-          >
-            <ChevronLeft />
-          </button>
-        ) : (
-          <NavLink to="/" aria-label="Aarika">
-            <Brand />
-          </NavLink>
-        )}
-        <button
-          className="language-button"
-          aria-label={t.language + ": " + languageNames[lang]}
-          onClick={onLanguage}
-        >
-          <Languages size={16} />
-          <span lang={lang}>{languageNames[lang]}</span>
-          <ChevronDown size={14} />
-        </button>
-      </header>
-      <main id="main" className={panel ? "main inner" : "main"}>
+    <div className={isSitePage ? "site-shell" : "site-shell focused-flow"}>
+      {!onboarding && (
+        <header className="site-header">
+          <div className="header-inner">
+            {panel ? (
+              <button
+                className="icon-button"
+                type="button"
+                aria-label={t.back}
+                onClick={onBack}
+              >
+                <ChevronLeft />
+              </button>
+            ) : (
+              <a
+                href="#/home"
+                aria-label="Aarika"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Brand />
+              </a>
+            )}
+            {!panel && (
+              <nav className="desktop-nav" aria-label="Primary">
+                {navLinks.map((item) => (
+                  <a
+                    key={item.page}
+                    href={item.href}
+                    aria-current={
+                      isSitePage && sitePage === item.page ? "page" : undefined
+                    }
+                  >
+                    {item.label}
+                  </a>
+                ))}
+                <NavLink to="/history">{t.history}</NavLink>
+                <NavLink to="/settings">{t.settings}</NavLink>
+              </nav>
+            )}
+            <div className="header-actions">
+              <button
+                type="button"
+                className="language-button"
+                aria-label={t.language + ": " + languageNames[lang]}
+                onClick={onLanguage}
+              >
+                <Languages size={16} />
+                <span lang={lang}>{languageNames[lang]}</span>
+                <ChevronDown size={14} />
+              </button>
+              {!panel && (
+                <>
+                  <button
+                    type="button"
+                    className="primary header-cta"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onStartCheck();
+                    }}
+                  >
+                    {s.getStarted}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button menu-toggle"
+                    aria-label={menuOpen ? s.closeMenu : s.menu}
+                    aria-expanded={menuOpen}
+                    aria-controls="mobile-nav-drawer"
+                    onClick={() => setMenuOpen((value) => !value)}
+                  >
+                    {menuOpen ? <X size={20} /> : <Menu size={20} />}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+          {!panel && menuOpen && (
+            <nav
+              id="mobile-nav-drawer"
+              className="mobile-drawer"
+              aria-label="Mobile"
+            >
+              {navLinks.map((item) => (
+                <a
+                  key={item.page}
+                  href={item.href}
+                  aria-current={
+                    isSitePage && sitePage === item.page ? "page" : undefined
+                  }
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {item.label}
+                </a>
+              ))}
+              <button
+                type="button"
+                className="drawer-link"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenRoute("/history");
+                }}
+              >
+                {t.history}
+              </button>
+              <button
+                type="button"
+                className="drawer-link"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenRoute("/settings");
+                }}
+              >
+                {t.settings}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onStartCheck();
+                }}
+              >
+                {s.getStarted}
+              </button>
+            </nav>
+          )}
+        </header>
+      )}
+
+      <main
+        id="main"
+        className={
+          onboarding
+            ? "main-container onboarding-main"
+            : isSitePage
+              ? "main-container"
+              : "main-container narrow-flow"
+        }
+      >
         {children}
       </main>
-      {!panel && (
-        <>
-          <button className="emergency-strip" onClick={onEmergency}>
-            <span>
-              <Activity size={17} />
-              {t.emergency}
-            </span>
-            <ArrowUpRight size={17} />
-          </button>
-          <nav className="nav" aria-label="Aarika">
-            <NavLink to="/" end>
-              <House size={21} />
-              <span>{t.home}</span>
-            </NavLink>
-            <NavLink to="/history">
-              <History size={21} />
-              <span>{t.history}</span>
-            </NavLink>
-            <NavLink to="/settings">
-              <Settings size={21} />
-              <span>{t.settings}</span>
-            </NavLink>
-          </nav>
-        </>
-      )}
+
+      {isSitePage && <SiteFooter copy={copy} onOpenRoute={onOpenRoute} />}
+
+      <button
+        ref={emergencyRef}
+        type="button"
+        className="global-emergency-btn"
+        aria-label={t.emergency}
+        onClick={onEmergency}
+      >
+        <Activity size={20} />
+        <span>{t.emergency}</span>
+      </button>
     </div>
   );
 }
+
 export function Mascot() {
   return (
     <div className="mascot-scene" aria-hidden="true">
@@ -124,6 +249,7 @@ export function Mascot() {
     </div>
   );
 }
+
 export function LanguageChoices({
   selected,
   select,

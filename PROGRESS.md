@@ -102,3 +102,12 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Added `docs/PHONE_QA.md` and `AARIKA_TEST_BASE_URL` preview support in `playwright.config.ts`.
 - Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 101 Vitest unit/contract tests, and 28 Playwright mobile browser tests (2 optional connected-account and screenshot cases skipped).
 - Known gaps: physical-phone audio/recognition evaluation across Tamil, Telugu, Hindi, and English, clinician review, and hosted Supabase migration/connected test remain pending.
+
+## Two-step onboarding, six-language site, and global emergency access
+
+- Upgraded the Aarika web app with a two-step first-visit onboarding flow (Welcome screen with inline SVG illustration and `"Let's Start"` -> `"Choose Your Language"` with 6 selectable native-script cards and disabled-until-selected `"Continue"`, persisted in `localStorage` and skipped for returning visitors).
+- Expanded localization, contracts, and extraction rules to six languages: English (`en`), Tamil (`ta`), Hindi (`hi`), Telugu (`te`), Malayalam (`ml`), and Kannada (`kn`), with complete English fallback for any missing key and a new Supabase migration ([20261130100116_six_languages.sql](file:///C:/Projects/Aarika/supabase/migrations/20261130100116_six_languages.sql)).
+- Added a sticky header with responsive `<820px` hamburger drawer, hash routing (`#/home`, `#/about`, `#/services`, `#/features`, `#/contact`), Homepage hero/feature cards/trust strip/CTA banner, About/Services/Features/Contact pages with placeholder contact details, footer with non-replacement disclaimer and bottom clearance, and a fixed bottom-right red Emergency button on every screen opening a 3-step configurable emergency dialog with focus return and Escape/backdrop close.
+- Applied the deep teal (`#0f6e75`), soft mint, warm orange accent, and emergency red (`#d62828`) theme with `prefers-reduced-motion` and 320px reflow support.
+- Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 105 Vitest tests, and 29 Playwright mobile/WCAG tests (2 optional connected-account and screenshot cases skipped).
+- Known gaps: the new `six_languages` migration has not yet been applied to a live Supabase instance, and physical-phone audio/clinical review across all six languages remain open.

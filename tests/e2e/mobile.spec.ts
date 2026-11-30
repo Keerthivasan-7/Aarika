@@ -1,34 +1,90 @@
 import { test, expect, type Page } from "@playwright/test";
-async function chooseInitialLanguage(page: Page, language = "English") {
-  const dialog = page.getByRole("dialog");
-  if (await dialog.isVisible())
-    await dialog.getByRole("button", { name: language, exact: true }).click();
+async function completeOnboarding(page: Page, language = "English") {
+  const startBtn = page.getByRole("button", {
+    name: "Let's Start",
+    exact: true,
+  });
+  if (await startBtn.isVisible()) {
+    await startBtn.click();
+    await page.getByRole("button", { name: language, exact: true }).click();
+    await page.getByRole("button", { name: /Continue|தொடரவும்/ }).click();
+  }
 }
 async function demo(page: Page, name: string) {
   await page.goto("/");
-  await chooseInitialLanguage(page);
-  await page.getByRole("button", { name: "Try a demo" }).click();
+  await completeOnboarding(page);
+  await page.getByRole("button", { name: "Try a demo" }).first().click();
   await page.getByRole("button", { name, exact: true }).click();
 }
-test("asks for preferred language on first visit and remembers the choice", async ({
+test("guides new users through welcome and language selection and skips onboarding on return", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Which language do you prefer?" }),
+    page.getByRole("heading", {
+      name: "Healthcare Made Simple. Care Made Accessible.",
+    }),
   ).toBeVisible();
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "தமிழ்", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Let's Start", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "இன்று எப்படி இருக்கிறீர்கள்?" }),
+    page.getByRole("heading", { name: "Choose Your Language" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "தமிழ்", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "தொடரவும்", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "தொடரவும்", exact: true }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: "அனைவருக்கும் சுகாதார வழிகாட்டல். தடையற்ற பராமரிப்பு.",
+    }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "இன்று எப்படி இருக்கிறீர்கள்?" }),
+    page.getByRole("heading", {
+      name: "அனைவருக்கும் சுகாதார வழிகாட்டல். தடையற்ற பராமரிப்பு.",
+    }),
   ).toBeVisible();
+});
+test("navigates hash pages, mobile menu, and global emergency dialog", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await completeOnboarding(page);
+  await page
+    .getByRole("button", { name: "Open navigation menu", exact: true })
+    .click();
+  await page
+    .locator("#mobile-nav-drawer")
+    .getByRole("link", { name: "About", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "About Aarika" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/#\/about$/);
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", {
+      name: "Healthcare for Everyone. Care Without Barriers.",
+    }),
+  ).toBeVisible();
+  const emergencyBtn = page.getByRole("button", {
+    name: "Emergency help",
+    exact: true,
+  });
+  await emergencyBtn.click();
+  await expect(
+    page.getByRole("heading", { name: "Emergency Help" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Stay calm and move to a safe place."),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(emergencyBtn).toBeFocused();
 });
 test("guest emergency bypasses questions and creates a print-ready handoff", async ({
   page,
@@ -57,8 +113,11 @@ test("tap-only guest check supports local consent, history and deletion", async 
   page,
 }) => {
   await page.goto("/");
-  await chooseInitialLanguage(page);
-  await page.getByRole("button", { name: "Start health check" }).click();
+  await completeOnboarding(page);
+  await page
+    .getByRole("button", { name: "Get Started", exact: true })
+    .first()
+    .click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
@@ -79,18 +138,33 @@ test("tap-only guest check supports local consent, history and deletion", async 
   await page.getByRole("button", { name: "Save on this device" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Start a new check" }).click();
-  await page.getByRole("link", { name: "History", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Open navigation menu", exact: true })
+    .click();
+  await page
+    .locator("#mobile-nav-drawer")
+    .getByRole("button", { name: "History", exact: true })
+    .click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("No saved summaries yet.")).toBeVisible();
 });
-test("switches through four mobile languages without horizontal overflow", async ({
+test("switches through six mobile languages without horizontal overflow", async ({
   page,
 }) => {
   await page.goto("/");
-  await chooseInitialLanguage(page);
-  for (const language of ["தமிழ்", "తెలుగు", "हिन्दी", "English"]) {
+  await completeOnboarding(page);
+  for (const language of [
+    "தமிழ்",
+    "हिन्दी",
+    "తెలుగు",
+    "മലയാളം",
+    "ಕನ್ನಡ",
+    "English",
+  ]) {
     await page
-      .getByRole("button", { name: /Language|மொழி|భాష|भाषा/ })
+      .getByRole("button", {
+        name: /Language|மொழி|भाषा|భాష|ഭാഷ|ಭಾಷೆ/,
+      })
       .first()
       .click();
     await page
@@ -121,7 +195,7 @@ test("offline reload keeps fictional demonstrations and rules available", async 
   context,
 }) => {
   await page.goto("/");
-  await chooseInitialLanguage(page);
+  await completeOnboarding(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -173,8 +247,11 @@ test("permission denial gives a usable typed fallback", async ({ page }) => {
     });
   });
   await page.goto("/");
-  await chooseInitialLanguage(page);
-  await page.getByRole("button", { name: "Start health check" }).click();
+  await completeOnboarding(page);
+  await page
+    .getByRole("button", { name: "Get Started", exact: true })
+    .first()
+    .click();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page

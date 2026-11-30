@@ -8,7 +8,6 @@ import {
   Hand,
   HeartPulse,
   Keyboard,
-  LockKeyhole,
   Mic,
   Phone,
   Play,
@@ -18,7 +17,14 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { answerSchema } from "../../../../packages/contracts";
 import type {
@@ -78,7 +84,17 @@ import {
   type GuidePrompt,
 } from "../../../../packages/voice/prompts";
 import { WisprVoice } from "../../../../packages/voice/wispr";
-import { Shell, LanguageChoices, Mascot } from "../components/Shell";
+import { Shell, LanguageChoices } from "../components/Shell";
+import {
+  AboutPage,
+  ContactPage,
+  FeaturesPage,
+  HomePage,
+  OnboardingLanguage,
+  OnboardingWelcome,
+  ServicesPage,
+  type SitePage,
+} from "../components/SitePages";
 import { Handoff } from "../components/Handoff";
 import { History } from "../components/History";
 import { Settings } from "../components/Settings";
@@ -116,27 +132,53 @@ const stepFor = {
   outcome: 4,
   handoff: 4,
 };
+const EMERGENCY_CONFIG: { number: string; fallbackNumber: string } = {
+  number: "108",
+  fallbackNumber: "112",
+};
+function parseSiteHash(hash: string): SitePage {
+  switch (hash.replace(/^#\/?/, "").toLowerCase()) {
+    case "about":
+      return "about";
+    case "services":
+      return "services";
+    case "features":
+      return "features";
+    case "contact":
+      return "contact";
+    default:
+      return "home";
+  }
+}
 function Dialog({
   title,
   close,
   label,
+  returnFocusRef,
   children,
 }: {
   title: string;
   close: () => void;
   label: string;
+  returnFocusRef?: RefObject<HTMLElement>;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+    return () => {
+      dialog?.close();
+      returnFocusRef?.current?.focus();
+    };
+  }, [returnFocusRef]);
   return (
     <dialog
       ref={ref}
       aria-labelledby="dialog-title"
+      onClick={(event) => {
+        if (event.target === ref.current) close();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         close();
@@ -145,7 +187,12 @@ function Dialog({
       <div className="dialog-content stack">
         <header>
           <h2 id="dialog-title">{title}</h2>
-          <button className="icon-button" aria-label={label} onClick={close}>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={label}
+            onClick={close}
+          >
             <X size={20} />
           </button>
         </header>
@@ -154,16 +201,26 @@ function Dialog({
     </dialog>
   );
 }
-function Calls({ t }: { t: Copy["ui"] }) {
+function Calls({ t, s }: { t: Copy["ui"]; s: Copy["site"] }) {
+  if (!EMERGENCY_CONFIG.number)
+    return <p className="feedback">{s.emergencyGeneric}</p>;
   return (
     <div className="stack">
-      <a className="primary danger-button" href="tel:108">
+      <a
+        className="primary danger-button"
+        href={"tel:" + EMERGENCY_CONFIG.number}
+      >
         <Phone size={20} />
         {t.call}
       </a>
-      <a className="text-button" href="tel:112">
-        {t.alsoCall}
-      </a>
+      {EMERGENCY_CONFIG.fallbackNumber && (
+        <a
+          className="text-button"
+          href={"tel:" + EMERGENCY_CONFIG.fallbackNumber}
+        >
+          {t.alsoCall}
+        </a>
+      )}
     </div>
   );
 }
@@ -177,7 +234,15 @@ export function App() {
   const { pathname } = useLocation();
   const cloud = useCloud();
   const [panel, setPanel] = useState<Panel>("home");
+  const [sitePage, setSitePage] = useState<SitePage>(() =>
+    parseSiteHash(window.location.hash),
+  );
+  const [onboardingStep, setOnboardingStep] = useState<"welcome" | "language">(
+    "welcome",
+  );
+  const [pendingLang, setPendingLang] = useState<Language>();
   const [modal, setModal] = useState<Modal>();
+  const emergencyTriggerRef = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState(initial);
   const stateRef = useRef(state);
   const [draft, setDraft] = useState("");
@@ -243,6 +308,16 @@ export function App() {
     },
     [manager],
   );
+  useEffect(() => {
+    const onHashChange = () => {
+      setSitePage(parseSiteHash(window.location.hash));
+      setPast(undefined);
+      setPanel("home");
+      if (pathname !== "/") navigate("/");
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [navigate, pathname]);
   useEffect(() => {
     if (firstFocus.current) {
       firstFocus.current = false;
@@ -1178,6 +1253,7 @@ export function App() {
     setDraft("");
     setVoiceMessage("");
   }
+  const showOnboarding = pathname === "/" && panel === "home" && !languageSaved;
   let content: ReactNode;
   if (past) content = <Handoff key={past.id} card={past} t={t} />;
   else if (pathname === "/settings")
@@ -1201,49 +1277,57 @@ export function App() {
         onOpen={setPast}
       />
     );
+  else if (showOnboarding)
+    content =
+      onboardingStep === "welcome" ? (
+        <OnboardingWelcome
+          copy={copy}
+          onStart={() => setOnboardingStep("language")}
+        />
+      ) : (
+        <OnboardingLanguage
+          copy={translations[pendingLang ?? language]}
+          selected={pendingLang}
+          onSelect={(lang) => {
+            setPendingLang(lang);
+            if (
+              speak(
+                languageNames[lang],
+                locales[lang],
+                preferences.rate,
+                () => setSpeaking(false),
+                true,
+              )
+            )
+              setSpeaking(true);
+          }}
+          onContinue={() => {
+            if (!pendingLang) return;
+            selectLanguage(pendingLang);
+          }}
+        />
+      );
   else if (panel === "home")
-    content = (
-      <>
-        <Mascot />
-        <section className="home-copy">
-          <p className="tagline">
-            <span />
-            {t.tagline}
-          </p>
-          <h1 tabIndex={-1}>{t.welcome}</h1>
-          <p className="intro">{t.intro}</p>
-        </section>
-        <div className="home-actions">
-          <button
-            className="primary start-button"
-            onClick={() => open("consent")}
-          >
-            <Mic size={21} />
-            {t.start}
-            <span className="start-arrow">
-              <ArrowRight size={16} />
-            </span>
-          </button>
-          <button
-            className="secondary demo-button"
-            onClick={() => open("demo")}
-          >
-            <Play size={17} />
-            {t.demo}
-          </button>
-        </div>
-        <div className="home-trust">
-          <span>
-            <LockKeyhole size={13} />
-            {t.private}
-          </span>
-          <span>
-            <ShieldCheck size={14} />
-            {t.noAccount}
-          </span>
-        </div>
-      </>
-    );
+    content =
+      sitePage === "about" ? (
+        <AboutPage copy={copy} onStartCheck={() => open("consent")} />
+      ) : sitePage === "services" ? (
+        <ServicesPage copy={copy} onStartCheck={() => open("consent")} />
+      ) : sitePage === "features" ? (
+        <FeaturesPage
+          copy={copy}
+          onStartCheck={() => open("consent")}
+          onDemo={() => open("demo")}
+        />
+      ) : sitePage === "contact" ? (
+        <ContactPage copy={copy} />
+      ) : (
+        <HomePage
+          copy={copy}
+          onStartCheck={() => open("consent")}
+          onDemo={() => open("demo")}
+        />
+      );
   else if (panel === "consent")
     content = (
       <div className="stack wide-gap">
@@ -1658,7 +1742,7 @@ export function App() {
               </ul>
             )}
           </section>
-          {outcome === "EMERGENCY" && <Calls t={t} />}
+          {outcome === "EMERGENCY" && <Calls t={t} s={copy.site} />}
           {readButton(
             copy.outcome[outcome] + ". " + copy.detail[outcome],
             outcomePrompt[outcome],
@@ -1722,18 +1806,24 @@ export function App() {
       </div>
     );
   }
-  const initialLanguagePrompt =
-    pathname === "/" && panel === "home" && !languageSaved && !modal;
   return (
     <>
       <a className="skip-link" href="#main">
         {t.next}
       </a>
       <Shell
-        t={t}
+        copy={copy}
         lang={language}
         panel={activePanel || Boolean(past)}
+        onboarding={showOnboarding}
+        sitePage={sitePage}
+        pathname={pathname}
         onBack={back}
+        onStartCheck={() => open("consent")}
+        onOpenRoute={(route) => {
+          reset();
+          navigate(route);
+        }}
         onLanguage={() => {
           setVoiceTurns(false);
           stopSpeech();
@@ -1741,32 +1831,33 @@ export function App() {
           setModal("language");
         }}
         onEmergency={beginEmergency}
+        emergencyRef={emergencyTriggerRef}
       >
         {content}
       </Shell>
-      {(modal === "language" || initialLanguagePrompt) && (
+      {modal === "language" && (
         <Dialog
-          title={initialLanguagePrompt ? t.languageAsk : t.language}
-          close={() => {
-            markLanguageSaved();
-            setModal(undefined);
-          }}
+          title={t.language}
+          close={() => setModal(undefined)}
           label={t.close}
         >
-          {initialLanguagePrompt && (
-            <p className="muted">English · தமிழ் · తెలుగు · हिन्दी</p>
-          )}
           <LanguageChoices selected={language} select={selectLanguage} />
         </Dialog>
       )}
       {modal === "emergency" && (
         <Dialog
-          title={t.emergency}
+          title={copy.site.emergencyTitle}
           close={() => setModal(undefined)}
           label={t.close}
+          returnFocusRef={emergencyTriggerRef}
         >
           <p>{t.warningCall}</p>
-          <Calls t={t} />
+          <ol className="emergency-steps">
+            <li>{copy.site.emergencyStep1}</li>
+            <li>{copy.site.emergencyStep2}</li>
+            <li>{copy.site.emergencyStep3}</li>
+          </ol>
+          <Calls t={t} s={copy.site} />
         </Dialog>
       )}
     </>

@@ -21,6 +21,9 @@ const responses: Record<Answer, readonly string[]> = {
     "అవును",
     "అవునండి",
     "avunu",
+    "അതെ",
+    "ഹൗದು",
+    "ಹೌದು",
   ],
   no: [
     "no",
@@ -38,6 +41,9 @@ const responses: Record<Answer, readonly string[]> = {
     "లేదు",
     "ledhu",
     "kaadu",
+    "അല്ല",
+    "ഇല്ല",
+    "ಇಲ್ಲ",
   ],
   unsure: [
     "unsure",
@@ -51,6 +57,10 @@ const responses: Record<Answer, readonly string[]> = {
     "theriyala",
     "తెలియదు",
     "teliyadu",
+    "ഉറപ്പില്ല",
+    "അറിയില്ല",
+    "ಖಚಿತವಿಲ್ಲ",
+    "ಗೊತ್ತಿಲ್ಲ",
   ],
 };
 const phrase = (text: string) =>
@@ -81,6 +91,10 @@ const finishedDescriptions = new Set([
   "வேறு எதுவும் இல்லை",
   "ఇంతే",
   "ఇంకేమీ లేదు",
+  "അത്രയേയുള്ളൂ",
+  "വേറെ ഒന്നുമില്ല",
+  "ಅಷ್ಟೇ",
+  "ಬೇರೆ ಏನೂ ಇಲ್ಲ",
 ]);
 export function finishedDescribing(text: string, askedAnythingElse: boolean) {
   const value = phrase(text);
@@ -167,7 +181,7 @@ export function moodSafetyReply(text: string) {
   if (detail && parseDuration(detail)) return { answer: "no" as const, detail };
 }
 const self =
-  /^(?:me|for me|myself|for myself|நான்|எனக்கு|నేను|నాకు|मैं|मेरे लिए)(?:[,.! ]|$)/u;
+  /^(?:me|for me|myself|for myself|நான்|எனக்கு|నేను|నాకు|मैं|मेरे लिए|ഞാൻ|എനിക്ക്|ನಾನು|ನನಗೆ)(?:[,.! ]|$)/u;
 const yearWords =
   /(?:^|[^\p{N}])(\d{1,3})\s*(?:-?\s*years?\s*old|\s*வயது|\s*ఏళ్లు|\s*साल)/u;
 export function patientReply(text: string, labels: Record<Age, string>) {

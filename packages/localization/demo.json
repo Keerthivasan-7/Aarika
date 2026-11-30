@@ -26,5 +26,19 @@
     "cold": "एक दिन से बहती नाक है।",
     "failure": "मुझे … [अस्पष्ट]",
     "mixed": "Mummy ko bukhar aur headache hai for do din."
+  },
+  "ml": {
+    "emergency": "അമ്മയുടെ നെഞ്ചിൽ ഭാരം അനുഭവപ്പെടുന്നു.",
+    "fever": "രണ്ട് ദിവസമായി പനിയും തലവേദനയും ഉണ്ട്.",
+    "cold": "ഒരു ദിവസമായി ജലദോഷം ഉണ്ട്.",
+    "failure": "എനിക്ക് … [അവ്യക്തം]",
+    "mixed": "Amma has pani and headache for 2 days."
+  },
+  "kn": {
+    "emergency": "ಅಮ್ಮನಿಗೆ ಎದೆ ಭಾರವಾಗಿದೆ.",
+    "fever": "ಎರಡು ದಿನದಿಂದ ಜ್ವರ ಮತ್ತು ತಲೆನೋವು ಇದೆ.",
+    "cold": "ಒಂದು ದಿನದಿಂದ ಶೀತ ಇದೆ.",
+    "failure": "ನನಗೆ … [ಅಸ್ಪಷ್ಟ]",
+    "mixed": "Amma has jwara and headache for 2 days."
   }
 }

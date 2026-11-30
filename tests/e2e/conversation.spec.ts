@@ -123,11 +123,13 @@ async function openConversation(
     });
   }, playbackMs);
   await page.goto("/");
+  await page.getByRole("button", { name: "Let's Start", exact: true }).click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "English", exact: true })
+    .getByRole("button", { name: "Get Started", exact: true })
+    .first()
     .click();
-  await page.getByRole("button", { name: "Start health check" }).click();
   await page
     .getByRole("checkbox", { name: /Allow external voice processing/ })
     .check();
@@ -606,12 +608,12 @@ test("reads standard prompts aloud in regional languages via cloud voice or brow
     });
   });
   await page.goto("/");
+  await page.getByRole("button", { name: "Let's Start", exact: true }).click();
+  await page.getByRole("button", { name: "தமிழ்", exact: true }).click();
+  await page.getByRole("button", { name: "தொடரவும்", exact: true }).click();
   await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "தமிழ்", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "உடல்நல உரையாடலைத் தொடங்குங்கள்" })
+    .getByRole("button", { name: "தொடங்குங்கள்", exact: true })
+    .first()
     .click();
   await page.getByRole("button", { name: "படித்துக் காட்டு" }).click();
   await expect
