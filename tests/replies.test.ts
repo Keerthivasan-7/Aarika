@@ -21,6 +21,9 @@ it("recognizes supported short answers and leaves symptom-bearing replies to the
     patientReply("For my mother, she is 65 years old.", translations.en.age),
   ).toEqual({ patient: "mother", age: "older" });
   expect(patientReply("18–59 years", translations.en.age).age).toBe("adult");
+  expect(patientReply("నాకు", translations.te.age).patient).toBe("self");
+  expect(patientReply("எனக்கு", translations.ta.age).patient).toBe("self");
+  expect(patientReply("मेरे लिए", translations.hi.age).patient).toBe("self");
 });
 
 it("proposes a symptom correction without overwriting the confirmed list or trusting stale duration", () => {
@@ -42,7 +45,7 @@ it("proposes a symptom correction without overwriting the confirmed list or trus
     { code: "headache", status: "negated" },
     { code: "cough_cold", status: "reported" },
   ]);
-  expect(revised.duration).toBeUndefined();
+  expect(revised.symptomDurations).toEqual({});
   expect(
     transition(revised, { type: "confirm", codes: ["fever", "cough_cold"] })
       .answers,

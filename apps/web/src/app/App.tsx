@@ -37,15 +37,21 @@ import {
   type Answer,
   type Event,
 } from "../../../../packages/domain/conversation";
-import type { Patient, Symptom } from "../../../../packages/domain/extraction";
+import type {
+  Duration,
+  Patient,
+  Symptom,
+  SymptomDurations,
+} from "../../../../packages/domain/extraction";
 import { buildCard } from "../../../../packages/domain/handoff";
 import {
   patientReply,
   plainAnswer,
+  moodSafetyReply,
   questionAnswer,
   finishedDescribing,
 } from "../../../../packages/domain/replies";
-import { extract } from "../../../../packages/domain/extraction";
+import { extract, parseDuration } from "../../../../packages/domain/extraction";
 import {
   languageNames,
   locales,
@@ -93,6 +99,15 @@ const patientOptions: Patient[] = [
   "other",
 ];
 const answerOptions = answerSchema.options;
+const outcomePrompt: Record<
+  "HOME_CARE" | "DOCTOR_FEW_DAYS" | "DOCTOR_TODAY" | "EMERGENCY",
+  GuidePrompt
+> = {
+  HOME_CARE: "outcome_home",
+  DOCTOR_FEW_DAYS: "outcome_few_days",
+  DOCTOR_TODAY: "outcome_today",
+  EMERGENCY: "outcome_emergency",
+};
 const stepFor = {
   capture: 0,
   patient: 1,
@@ -153,7 +168,8 @@ function Calls({ t }: { t: Copy["ui"] }) {
   );
 }
 export function App() {
-  const [preferences, setPreferences] = usePreferences();
+  const [preferences, setPreferences, languageSaved, markLanguageSaved] =
+    usePreferences();
   const language = preferences.language;
   const copy = translations[language],
     t = copy.ui;
@@ -167,7 +183,16 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [intake, setIntake] = useState<{
     text: string;
-    question: "onset" | "more" | "clarify" | "dep" | "moodSafety" | "moodOnset";
+    question:
+      | "onset"
+      | "more"
+      | "moreDetail"
+      | "clarify"
+      | "dep"
+      | "moodSafety"
+      | "moodOnset";
+    heardDuration?: Duration;
+    heardTimings?: SymptomDurations;
     turn: number;
   }>();
   const [consent, setConsent] = useState(false);
@@ -294,30 +319,105 @@ export function App() {
     navigate("/");
     setPanel(next);
   }
+  function speakPresetOrDevice(
+    lang: Language,
+    text: string,
+    preset: GuidePrompt | undefined,
+    allowOnlineBrowser: boolean,
+    notifyMissing: boolean,
+  ) {
+    const generation = ++speechTurn.current;
+    const controller = new AbortController();
+    remotePlayback.current = controller;
+    setSpeaking(true);
+    setVoiceMessage("");
+    const finish = () => {
+      if (generation !== speechTurn.current) return;
+      setSpeaking(false);
+    };
+    const playBrowser = () => {
+      if (generation !== speechTurn.current) return;
+      if (
+        !speak(
+          text,
+          locales[lang],
+          preferences.rate,
+          finish,
+          allowOnlineBrowser,
+        )
+      ) {
+        finish();
+        if (notifyMissing) setVoiceMessage(t.noVoice);
+      }
+    };
+    if (
+      preset &&
+      cloud.capabilities?.naturalVoice &&
+      naturalPrompts &&
+      !naturalVoiceFailed.current
+    ) {
+      void playGuidePrompt(
+        lang,
+        preset,
+        preferences.rate,
+        controller.signal,
+      ).then((played) => {
+        if (generation !== speechTurn.current) return;
+        if (played) finish();
+        else playBrowser();
+      });
+      return;
+    }
+    playBrowser();
+  }
   function selectLanguage(lang: Language) {
     setVoiceTurns(false);
     stopSpeech();
     void manager.cancel();
+    markLanguageSaved();
+    naturalVoiceFailed.current = false;
     setPreferences((value) => ({ ...value, language: lang }));
     setModal(undefined);
     if (
-      speak(languageNames[lang], locales[lang], preferences.rate, () =>
-        setSpeaking(false),
+      speak(
+        languageNames[lang],
+        locales[lang],
+        preferences.rate,
+        () => setSpeaking(false),
+        true,
       )
-    )
+    ) {
       setSpeaking(true);
+      return;
+    }
+    if (cloud.capabilities?.naturalVoice && naturalPrompts) {
+      const generation = ++speechTurn.current;
+      const controller = new AbortController();
+      remotePlayback.current = controller;
+      setSpeaking(true);
+      void playGuidePrompt(
+        lang,
+        "lang",
+        preferences.rate,
+        controller.signal,
+      ).then(() => {
+        if (generation === speechTurn.current) setSpeaking(false);
+      });
+    }
   }
-  function read(text: string) {
+  function read(text: string, preset?: GuidePrompt) {
     if (speaking) {
       stopSpeech();
       return;
     }
     void manager.cancel();
-    const ok = speak(text, locales[language], preferences.rate, () =>
-      setSpeaking(false),
+    speakPresetOrDevice(
+      language,
+      text,
+      preset,
+      Boolean(preset) || consent,
+      true,
     );
-    setSpeaking(ok);
-    setVoiceMessage(ok ? "" : t.noVoice);
   }
   function chooseDemo(value: Demo) {
     setDemo(value);
@@ -385,16 +485,41 @@ export function App() {
     setVoiceMessage("");
     dispatch({ type: "describe", text });
   }
-  function answerMoodSafety(value: Answer) {
+  function confirmDepression(answer: "yes" | "no") {
+    if (intake?.question !== "dep") return;
+    if (draft.trim()) dispatch({ type: "partial", text: joinIntake(draft) });
+    if (stateRef.current.outcome === "EMERGENCY") return;
+    stopSpeech();
+    void manager.cancel();
+    setDraft("");
+    setVoiceMessage("");
+    if (answer === "yes") {
+      setIntake({
+        text: copy.symptom.low_mood,
+        question: "moodSafety",
+        turn: intake.turn + 1,
+      });
+    } else {
+      setIntake(undefined);
+    }
+  }
+  function answerMoodSafety(value: Answer, detail = "") {
     if (intake?.question !== "moodSafety") return;
     if (draft.trim()) dispatch({ type: "partial", text: joinIntake(draft) });
     if (stateRef.current.outcome === "EMERGENCY") return;
     stopSpeech();
     void manager.cancel();
     setDraft("");
-    dispatch({ type: "mood_safety", text: intake.text, value });
+    const text = joinIntake(detail);
+    dispatch({ type: "mood_safety", text, value });
     if (stateRef.current.stage === "capture") {
-      setIntake({ ...intake, question: "moodOnset", turn: intake.turn + 1 });
+      const duration = extract(text).duration;
+      setIntake({
+        text,
+        question: duration ? "more" : "moodOnset",
+        heardDuration: duration,
+        turn: intake.turn + 1,
+      });
       setVoiceMessage("");
     }
   }
@@ -409,33 +534,75 @@ export function App() {
     };
     if (current.stage === "capture") {
       const replyAnswer = plainAnswer(text);
+      if (
+        intake?.question === "dep" &&
+        (replyAnswer === "yes" || replyAnswer === "no")
+      ) {
+        confirmDepression(replyAnswer);
+        return;
+      }
       if (intake?.question === "moodSafety") {
-        const safetyAnswer = questionAnswer("mood_safety", text);
-        if (safetyAnswer) answerMoodSafety(safetyAnswer);
+        const reply = moodSafetyReply(text);
+        if (reply) answerMoodSafety(reply.answer, reply.detail);
         else {
           stopSpeech();
           void manager.cancel();
           setVoiceTurns(false);
-          setVoiceMessage(t.intakeCouldNotUnderstand);
+          setVoiceMessage(t.intakeMoodSafetyRetry);
         }
         return;
       }
-      if (intake && finishedDescribing(text, intake.question === "more")) {
+      if (
+        intake &&
+        finishedDescribing(
+          text,
+          intake.question === "more" || intake.question === "moreDetail",
+        )
+      ) {
         finishIntake();
+        return;
+      }
+      const turn = (intake?.turn ?? 0) + 1;
+      if (intake?.question === "more" && replyAnswer === "yes") {
+        clearText();
+        setIntake({ text: intake.text, question: "moreDetail", turn });
         return;
       }
       const combined = intake && replyAnswer ? intake.text : joinIntake(text);
       const report = extract(combined);
+      const replyReport = extract(text);
+      const replyDuration = parseDuration(text);
+      const before = intake ? extract(intake.text) : undefined;
+      const timingsChanged = Object.entries(report.symptomDurations).some(
+        ([code, value]) => {
+          const prior = before?.symptomDurations[code as Symptom];
+          return value.value !== prior?.value || value.unit !== prior.unit;
+        },
+      );
       const mood = report.findings.some(
         (f) => f.code === "low_mood" && f.status !== "negated",
       );
       clearText();
-      const turn = (intake?.turn ?? 0) + 1;
       if (mood && !current.answers.mood_safety) {
         setIntake({ text: combined, question: "moodSafety", turn });
         return;
       }
-      if (!mood && !report.findings.some((f) => f.status === "reported")) {
+      if (
+        (intake?.question === "onset" || intake?.question === "moodOnset") &&
+        replyAnswer === "unsure"
+      ) {
+        setIntake({ text: intake.text, question: "more", turn });
+        return;
+      }
+      const understoodIntakeTurn =
+        !intake ||
+        replyReport.findings.length > 0 ||
+        Boolean(replyDuration) ||
+        timingsChanged;
+      if (
+        (!mood && !report.findings.some((f) => f.status === "reported")) ||
+        (intake && !understoodIntakeTurn)
+      ) {
         if (/^dep[.!?\s]*$/i.test(text) && intake?.question !== "dep") {
           setIntake({ text: combined, question: "dep", turn });
         } else if (
@@ -444,9 +611,11 @@ export function App() {
         ) {
           setVoiceTurns(false);
           setInput(true);
-          setDraft(text);
+          setIntake(undefined);
+          setDraft(intake?.question === "clarify" ? intake.text : combined);
           setVoiceMessage(t.intakeCouldNotUnderstand);
         } else {
+          const preservedText = intake ? intake.text : combined;
           const generation = speechTurn.current;
           void clarificationStyle(
             "open_reply",
@@ -454,14 +623,26 @@ export function App() {
           ).then((style) => {
             if (generation !== speechTurn.current) return;
             setRetryStyle(style);
-            setIntake({ text: combined, question: "clarify", turn });
+            setIntake({ text: preservedText, question: "clarify", turn });
           });
         }
         return;
       }
       setIntake({
         text: combined,
-        question: !intake && !report.duration ? "onset" : "more",
+        question:
+          (!intake ||
+            intake.question === "clarify" ||
+            intake.question === "dep") &&
+          !Object.keys(report.symptomDurations).length
+            ? "onset"
+            : "more",
+        heardDuration:
+          report.duration && timingsChanged ? report.duration : undefined,
+        heardTimings:
+          !report.duration && timingsChanged
+            ? report.symptomDurations
+            : undefined,
         turn,
       });
       return;
@@ -473,6 +654,15 @@ export function App() {
       if (response.age !== undefined) {
         clearText();
         dispatch({ type: "patient", patient: who, age: response.age });
+        return;
+      }
+      if (
+        patient !== "unknown" &&
+        age !== "unknown" &&
+        plainAnswer(text) === "yes"
+      ) {
+        clearText();
+        dispatch({ type: "patient", patient, age });
         return;
       }
       if (who !== "unknown" && who !== patient) {
@@ -558,6 +748,39 @@ export function App() {
   const questionList = questions(state);
   const question = questionList[state.questionIndex];
   const spokenSymptoms = confirmed.map((code) => copy.symptom[code]).join(", ");
+  const formatDuration = ({ value, unit }: Duration) =>
+    value === 0 && unit === "day"
+      ? new Intl.RelativeTimeFormat(locales[language], {
+          numeric: "auto",
+        }).format(0, "day")
+      : new Intl.NumberFormat(locales[language], {
+          style: "unit",
+          unit,
+          unitDisplay: "long",
+        }).format(value);
+  const formatTimings = (codes: Symptom[], timings: SymptomDurations) =>
+    new Intl.ListFormat(locales[language]).format(
+      codes.map((code) => {
+        const time = timings[code];
+        return time
+          ? `${copy.symptom[code]} (${formatDuration(time)})`
+          : copy.symptom[code];
+      }),
+    );
+  const symptomReadback = formatTimings(confirmed, state.symptomDurations);
+  const missingDuration = confirmed.filter(
+    (code) => !state.symptomDurations[code],
+  );
+  const durationQuestion =
+    state.stage === "followup" &&
+    question === "prolonged" &&
+    confirmed.length > 1 &&
+    missingDuration.length === 1
+      ? t.askMissingDuration.replace(
+          "{symptom}",
+          copy.symptom[missingDuration[0]],
+        )
+      : undefined;
   const followupContext =
     question === "worsening" && spokenSymptoms
       ? t.turnFocus.replace("{symptoms}", spokenSymptoms)
@@ -565,14 +788,54 @@ export function App() {
   let standardCue: GuidePrompt | undefined;
   if (state.stage === "capture" && !intake) standardCue = "intro";
   if (state.stage === "patient")
-    standardCue = patient === "unknown" ? "patient" : "age";
+    standardCue =
+      patient === "unknown" ? "patient" : age === "unknown" ? "age" : undefined;
   if (state.stage === "confirmation" && !spokenSymptoms)
     standardCue = "correct";
-  if (state.stage === "followup" && question !== "mood_safety")
+  if (
+    state.stage === "followup" &&
+    question !== "mood_safety" &&
+    question !== "mood_impact" &&
+    !durationQuestion
+  )
     standardCue = question;
-  let turnPrompt = standardCue ? guidePrompt(language, standardCue) : "";
   if (state.stage === "followup" && question === "mood_safety")
-    turnPrompt = copy.question.mood_safety;
+    standardCue = "mood_safety";
+  if (state.stage === "followup" && question === "mood_impact")
+    standardCue = "mood_impact";
+  if (state.stage === "outcome" && state.outcome)
+    standardCue = outcomePrompt[state.outcome];
+  const intakeQuestionCode =
+    state.stage === "capture" ? intake?.question : undefined;
+  const intakeCue: GuidePrompt | undefined =
+    intakeQuestionCode === "onset"
+      ? "intake_onset"
+      : intakeQuestionCode === "more" &&
+          !intake?.heardDuration &&
+          !intake?.heardTimings
+        ? "intake_more"
+        : intakeQuestionCode === "moreDetail"
+          ? "intake_more_detail"
+          : intakeQuestionCode === "dep"
+            ? "intake_dep"
+            : intakeQuestionCode === "moodSafety"
+              ? extract(intake!.text).patient === "self" ||
+                extract(intake!.text).patient === "unknown"
+                ? "intake_mood_safety"
+                : "intake_mood_safety_other"
+              : intakeQuestionCode === "moodOnset"
+                ? extract(intake!.text).patient === "self" ||
+                  extract(intake!.text).patient === "unknown"
+                  ? "intake_mood_onset"
+                  : "intake_onset"
+                : undefined;
+  if (intakeCue) standardCue = intakeCue;
+  let turnPrompt = standardCue ? guidePrompt(language, standardCue) : "";
+  if (state.stage === "patient" && patient !== "unknown" && age !== "unknown")
+    turnPrompt = t.turnPatientConfirm
+      .replace("{patient}", copy.patient[patient])
+      .replace("{age}", copy.age[age]);
+  if (durationQuestion) turnPrompt = durationQuestion;
   const repairPrompt =
     retryStyle === "one_detail"
       ? t.turnOneDetail
@@ -580,9 +843,20 @@ export function App() {
         ? t.turnUseChoices
         : t.turnRetry;
   const reportedPatient = intake ? extract(intake.text).patient : "unknown";
+  const heardDuration = intake?.heardDuration;
+  const heardTimings = intake?.heardTimings;
+  const timingReadback = heardDuration
+    ? formatDuration(heardDuration)
+    : heardTimings
+      ? formatTimings(Object.keys(heardTimings) as Symptom[], heardTimings)
+      : "";
+  const morePrompt = timingReadback
+    ? t.intakeDuration.replace("{duration}", timingReadback)
+    : t.intakeMore;
   const intakeQuestion = {
     onset: t.intakeOnset,
-    more: t.intakeMore,
+    more: morePrompt,
+    moreDetail: t.intakeMoreDetail,
     clarify: repairPrompt,
     dep: t.intakeDep,
     moodSafety:
@@ -598,7 +872,7 @@ export function App() {
   if (intakeTurn) turnPrompt = intakeQuestion;
   if (followupContext) turnPrompt = followupContext + " " + turnPrompt;
   if (state.stage === "confirmation" && spokenSymptoms)
-    turnPrompt = t.turnReadback.replace("{symptoms}", spokenSymptoms);
+    turnPrompt = t.turnReadback.replace("{symptoms}", symptomReadback);
   if (state.stage === "outcome" && state.outcome)
     turnPrompt =
       copy.outcome[state.outcome] + ". " + copy.detail[state.outcome];
@@ -641,6 +915,7 @@ export function App() {
           locales[language],
           preferences.rate,
           done,
+          Boolean(standardCue) || consent,
         )
       ) {
         done();
@@ -799,6 +1074,11 @@ export function App() {
               ? t.processing
               : t.mic}
       </span>
+      {speaking && voiceTurns && (
+        <button type="button" className="text-button" onClick={listen}>
+          {t.answerNow}
+        </button>
+      )}
       {!idleVoice && (
         <button
           className="text-button"
@@ -817,8 +1097,8 @@ export function App() {
       )}
     </div>
   );
-  const readButton = (text: string) => (
-    <button className="text-button" onClick={() => read(text)}>
+  const readButton = (text: string, preset?: GuidePrompt) => (
+    <button className="text-button" onClick={() => read(text, preset)}>
       {speaking ? <Square size={16} /> : <Volume2 size={19} />}{" "}
       {speaking ? t.stop : t.repeat}
     </button>
@@ -971,7 +1251,12 @@ export function App() {
           <ShieldCheck size={30} />
         </span>
         {header(t.consentTitle, t.consentBody)}
-        {readButton(t.consentBody + " " + t.voicePrivacy)}
+        {readButton(t.consentBody + " " + t.voicePrivacy, "consent")}
+        {notice && (
+          <p role="status" className="feedback">
+            {notice}
+          </p>
+        )}
         <label className="consent-card">
           <input
             type="checkbox"
@@ -1061,6 +1346,24 @@ export function App() {
             <div className="transcript-note">
               <strong>{t.intakeShared}</strong>
               <p>{intake.text}</p>
+              {!input &&
+                (intake.question === "more" ||
+                  intake.question === "moreDetail") && (
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      const description = joinIntake(draft);
+                      dispatch({ type: "partial", text: description });
+                      if (stateRef.current.outcome === "EMERGENCY") return;
+                      useManualInput();
+                      dispatch({ type: "edit" });
+                      setIntake(undefined);
+                      setDraft(description);
+                    }}
+                  >
+                    {t.intakeEdit}
+                  </button>
+                )}
             </div>
           )}
           {intake?.question === "moodSafety" && (
@@ -1070,6 +1373,19 @@ export function App() {
                   key={value}
                   className="secondary"
                   onClick={() => answerMoodSafety(value)}
+                >
+                  {t[value]}
+                </button>
+              ))}
+            </div>
+          )}
+          {intake?.question === "dep" && (
+            <div className="stack">
+              {(["yes", "no"] as const).map((value) => (
+                <button
+                  key={value}
+                  className="secondary"
+                  onClick={() => confirmDepression(value)}
                 >
                   {t[value]}
                 </button>
@@ -1141,7 +1457,10 @@ export function App() {
                       (!intake && !draft.trim() && !state.findings.length)
                     }
                     onClick={() => {
-                      if (intake?.question === "moodSafety") {
+                      if (
+                        intake?.question === "moodSafety" ||
+                        intake?.question === "dep"
+                      ) {
                         if (draft.trim()) acceptReply(draft);
                         return;
                       }
@@ -1229,6 +1548,10 @@ export function App() {
         <>
           {header(t.confirm, state.unsupported ? t.unsupported : t.confirmHint)}
           {voiceTurns && <p className="transcript-note">{turnPrompt}</p>}
+          {!voiceTurns &&
+            confirmed.some((code) => state.symptomDurations[code]) && (
+              <p className="transcript-note">{symptomReadback}</p>
+            )}
           {state.findings.some(
             (f) => f.status === "uncertain" || f.status === "conflict",
           ) && (
@@ -1246,11 +1569,7 @@ export function App() {
             if (voiceTurns) useManualInput();
             setConfirmed((value) => toggle(value, code));
           })}
-          {readButton(
-            [t.confirm, ...confirmed.map((code) => copy.symptom[code])].join(
-              ". ",
-            ),
-          )}
+          {readButton([t.confirm, symptomReadback].join(". "))}
           <button
             className="primary"
             onClick={() => {
@@ -1282,10 +1601,13 @@ export function App() {
             {state.questionIndex + 1} / {questionList.length}
           </p>
           {header(
-            copy.question[question],
+            durationQuestion ?? copy.question[question],
             voiceTurns ? followupContext : undefined,
           )}
-          {readButton(copy.question[question])}
+          {readButton(
+            durationQuestion ?? copy.question[question],
+            durationQuestion ? undefined : question,
+          )}
           {question === "warning" && warningList(false)}
           <div className="choice-grid">
             {answerOptions.map((value) => (
@@ -1337,7 +1659,10 @@ export function App() {
             )}
           </section>
           {outcome === "EMERGENCY" && <Calls t={t} />}
-          {readButton(copy.outcome[outcome] + ". " + copy.detail[outcome])}
+          {readButton(
+            copy.outcome[outcome] + ". " + copy.detail[outcome],
+            outcomePrompt[outcome],
+          )}
           <button
             className={outcome === "EMERGENCY" ? "secondary" : "primary"}
             onClick={() => {
@@ -1397,6 +1722,8 @@ export function App() {
       </div>
     );
   }
+  const initialLanguagePrompt =
+    pathname === "/" && panel === "home" && !languageSaved && !modal;
   return (
     <>
       <a className="skip-link" href="#main">
@@ -1417,12 +1744,18 @@ export function App() {
       >
         {content}
       </Shell>
-      {modal === "language" && (
+      {(modal === "language" || initialLanguagePrompt) && (
         <Dialog
-          title={t.language}
-          close={() => setModal(undefined)}
+          title={initialLanguagePrompt ? t.languageAsk : t.language}
+          close={() => {
+            markLanguageSaved();
+            setModal(undefined);
+          }}
           label={t.close}
         >
+          {initialLanguagePrompt && (
+            <p className="muted">English · தமிழ் · తెలుగు · हिन्दी</p>
+          )}
           <LanguageChoices selected={language} select={selectLanguage} />
         </Dialog>
       )}

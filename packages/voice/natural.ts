@@ -12,7 +12,7 @@ export function playGuidePrompt(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ language, prompt }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(7000)]),
     }),
     rate,
     signal,
@@ -63,7 +63,7 @@ async function playPrompt(
         signal.addEventListener("abort", abort, { once: true });
         audio.onplaying = () => {
           clearTimeout(timer);
-          timer = setTimeout(() => finish(false), 30000);
+          timer = setTimeout(() => finish(false), 45000);
         };
         audio.onended = () => finish(true);
         audio.onerror = () => finish(false);

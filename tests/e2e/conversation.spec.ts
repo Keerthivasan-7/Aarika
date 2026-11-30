@@ -13,10 +13,14 @@ declare global {
   }
 }
 
-async function openConversation(page: Page, allowRecording = false) {
+async function openConversation(
+  page: Page,
+  allowRecording = false,
+  playbackMs = 30,
+) {
   if (!allowRecording)
     await page.route("**/aarika-intro-*.wav", (route) => route.abort());
-  await page.addInitScript(() => {
+  await page.addInitScript((playbackMs) => {
     let talking = false;
     let timer = 0;
     const recognition: { active?: FakeRecognition } = {};
@@ -93,7 +97,7 @@ async function openConversation(page: Page, allowRecording = false) {
           timer = window.setTimeout(() => {
             talking = false;
             utterance.onend?.();
-          }, 30);
+          }, playbackMs);
         },
       },
     });
@@ -108,7 +112,7 @@ async function openConversation(page: Page, allowRecording = false) {
           timer = window.setTimeout(() => {
             talking = false;
             this.onended?.();
-          }, 30);
+          }, playbackMs);
         }
         pause() {
           window.clearTimeout(timer);
@@ -117,8 +121,12 @@ async function openConversation(page: Page, allowRecording = false) {
         removeAttribute() {}
       },
     });
-  });
+  }, playbackMs);
   await page.goto("/");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "English", exact: true })
+    .click();
   await page.getByRole("button", { name: "Start health check" }).click();
   await page
     .getByRole("checkbox", { name: /Allow external voice processing/ })
@@ -145,9 +153,9 @@ test("uses spoken multi-turn replies and reads back a symptom correction", async
     page.getByRole("heading", { name: "Who is this for?" }),
   ).toBeVisible();
   await reply(page, "I am 32 years old.");
-  await expect(page.getByText(/I heard Fever, Headache/)).toBeVisible();
+  await expect(page.getByText(/I heard Fever and Headache/)).toBeVisible();
   await reply(page, "No headache, I also have a cough.");
-  await expect(page.getByText(/I heard Fever, Cough or cold/)).toBeVisible();
+  await expect(page.getByText(/I heard Fever and Cough or cold/)).toBeVisible();
   await reply(page, "Yes");
   await expect(
     page.getByRole("heading", { name: "Is any urgent warning sign present?" }),
@@ -249,6 +257,90 @@ test("asks a relevant question after a spoken depression concern", async ({
   ).toBeVisible();
 });
 
+test("carries a compound spoken reply through to a structured handoff", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "dep");
+  await expect(page.getByText(/Did you mean depression/)).toBeVisible();
+  await reply(page, "Yes");
+  await expect(
+    page.getByText(/thinking about suicide or hurting yourself/),
+  ).toBeVisible();
+  await reply(page, "No it's been two weeks");
+  await expect(page.getByText(/I heard 2 weeks/)).toBeVisible();
+  await reply(page, "That's all");
+  await reply(page, "I am 32 years old");
+  await reply(page, "Yes");
+  await reply(page, "No");
+  await expect(
+    page.getByRole("heading", { name: /harder to eat, sleep/ }),
+  ).toBeVisible();
+  await reply(page, "I can barely sleep");
+  await reply(page, "No");
+  await expect(
+    page.getByRole("heading", { name: "Seek medical care today" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Doctor handoff card" }).click();
+  await expect(page.getByText("2 weeks", { exact: true })).toBeVisible();
+  await expect(page.getByText(/manage daily tasks\? Yes/)).toBeVisible();
+});
+
+test("keeps caregiver timelines separate through a spoken correction", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(
+    page,
+    "My mother has been coughing for three days and the fever started today",
+  );
+  await expect(
+    page.getByText(/Cough or cold \(3 days\).*Fever \(today\)/),
+  ).toBeVisible();
+  await reply(page, "Actually, the fever started yesterday");
+  await expect(
+    page.getByText(/Cough or cold \(3 days\).*Fever \(1 day\)/),
+  ).toBeVisible();
+  await reply(page, "That's all");
+  await reply(page, "55 years old");
+  await reply(page, "Yes");
+  await reply(page, "No");
+  await reply(page, "No");
+  await reply(page, "No");
+  await page.getByRole("button", { name: "Doctor handoff card" }).click();
+  await expect(page.getByText("Mother", { exact: true })).toBeVisible();
+  await expect(page.getByText("Reported duration by symptom")).toBeVisible();
+  await expect(
+    page.getByText(/Cough or cold: 3 days\s+Fever: 1 day/),
+  ).toBeVisible();
+});
+
+test("asks only about the symptom whose timing is missing", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "My mother has been coughing for two days and has a fever");
+  await reply(page, "That's all");
+  await reply(page, "55 years old");
+  await reply(page, "Yes");
+  for (let answer = 0; answer < 3; answer++) await reply(page, "No");
+  await expect(
+    page.getByRole("heading", { name: /For Fever, has it lasted/ }),
+  ).toBeVisible();
+});
+
+test("lets the user interrupt a prompt without ending guided voice", async ({
+  page,
+}) => {
+  await openConversation(page, false, 1800);
+  await page.getByRole("button", { name: "Answer now" }).click();
+  await reply(page, "I have a cough");
+  await expect(
+    page.getByText("When did you first notice the symptoms?"),
+  ).toBeVisible();
+  expect(await page.evaluate(() => window.aarikaVoiceTest.overlaps)).toBe(0);
+});
+
 test("clarifies unknown speech once using Gemini and offers typed input", async ({
   page,
 }) => {
@@ -347,7 +439,7 @@ test("prefers natural audio for standard prompts and uses device speech for symp
   );
   await page.route("**/api/v1/voice/prompt", async (route) => {
     requested.push(route.request().postDataJSON());
-    if (requested.length === 1)
+    if (requested.length <= 2)
       await route.fulfill({
         contentType: "audio/mpeg",
         body: Buffer.from([1, 2, 3]),
@@ -362,18 +454,19 @@ test("prefers natural audio for standard prompts and uses device speech for symp
   await reply(page, "I have fever and headache for two days");
   await reply(page, "That's all");
   await reply(page, "I am 32 years old");
-  await expect(page.getByText(/I heard Fever, Headache/)).toBeVisible();
+  await expect(page.getByText(/I heard Fever and Headache/)).toBeVisible();
   await expect(page.getByText("Listening…", { exact: true })).toBeVisible();
   const said = await page.evaluate(() => window.aarikaVoiceTest.said);
   expect(requested).toEqual([
     { language: "en", prompt: "intro" },
+    { language: "en", prompt: "intake_onset" },
     { language: "en", prompt: "age" },
   ]);
   expect(said.some((text) => text.includes("in your own words"))).toBe(false);
   expect(said.some((text) => text.includes("How old is the person"))).toBe(
     true,
   );
-  expect(said.some((text) => text.includes("I heard Fever, Headache"))).toBe(
+  expect(said.some((text) => text.includes("I heard Fever and Headache"))).toBe(
     true,
   );
 });
@@ -389,7 +482,7 @@ test("stays in symptom intake after a speech turn", async ({ page }) => {
   ).toHaveCount(0);
   await reply(page, "Two days ago");
   await expect(
-    page.getByText("Is there anything else you’ve noticed?", { exact: true }),
+    page.getByText(/I heard 2 days. Is there anything else you’ve noticed/),
   ).toBeVisible();
   await reply(page, "I also have a fever");
   await expect(
@@ -422,4 +515,112 @@ test("waits through speech fragments and keeps emergency checks active", async (
   await expect(
     page.getByRole("heading", { name: "Get emergency help now" }),
   ).toBeVisible();
+});
+
+test("carries patient and age from intake and invites additional details cleanly", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "My mother is 55 and has been coughing for a week");
+  await expect(
+    page.getByText(/I heard 1 week. Is there anything else you’ve noticed/),
+  ).toBeVisible();
+  await reply(page, "Yes");
+  await expect(
+    page.getByText("Go ahead, tell me what else you’ve noticed."),
+  ).toBeVisible();
+  await reply(page, "Fever started last night");
+  await expect(
+    page.getByText(
+      /I heard Cough or cold \(1 week\) and Fever \(1 day\)\. Is there anything else you’ve noticed/,
+    ),
+  ).toBeVisible();
+  await reply(page, "That's all");
+  await expect(
+    page.getByText("I heard Mother, 18–59 years. Is that right?"),
+  ).toBeVisible();
+  await reply(page, "Yes");
+  await expect(
+    page.getByText(/Cough or cold \(1 week\).*Fever \(1 day\)/),
+  ).toBeVisible();
+});
+
+test("clarifies unclear onset replies once instead of ignoring them", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({
+      json: { wispr: false, supabase: null, conversationHelp: true },
+    }),
+  );
+  await page.route("**/api/v1/conversation/repair", (route) =>
+    route.fulfill({ json: { style: "one_detail" } }),
+  );
+  await openConversation(page);
+  await reply(page, "I have a cough");
+  await expect(
+    page.getByText("When did you first notice the symptoms?", { exact: true }),
+  ).toBeVisible();
+  await reply(page, "Words that do not name a time");
+  await expect(page.getByText(/Tell me just one detail/)).toBeVisible();
+  await reply(page, "Two days ago");
+  await expect(
+    page.getByText(/I heard 2 days. Is there anything else you’ve noticed/),
+  ).toBeVisible();
+});
+
+test("reads standard prompts aloud in regional languages via cloud voice or browser voice", async ({
+  page,
+}) => {
+  const requested: unknown[] = [];
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({
+      json: { wispr: false, supabase: null, naturalVoice: true },
+    }),
+  );
+  await page.route("**/api/v1/voice/prompt", async (route) => {
+    requested.push(route.request().postDataJSON());
+    await route.fulfill({
+      contentType: "audio/wav",
+      body: Buffer.from([82, 73, 70, 70]),
+    });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "Audio", {
+      value: class {
+        onended?: () => void;
+        onplaying?: () => void;
+        async play() {
+          this.onplaying?.();
+          setTimeout(() => this.onended?.(), 20);
+        }
+        pause() {}
+        removeAttribute() {}
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [],
+        cancel() {},
+      },
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "தமிழ்", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "உடல்நல உரையாடலைத் தொடங்குங்கள்" })
+    .click();
+  await page.getByRole("button", { name: "படித்துக் காட்டு" }).click();
+  await expect
+    .poll(() => requested)
+    .toEqual([
+      { language: "ta", prompt: "lang" },
+      { language: "ta", prompt: "consent" },
+    ]);
+  await expect(
+    page.getByText("இந்த மொழிக்கு குரல் கிடைக்கவில்லை."),
+  ).toHaveCount(0);
 });

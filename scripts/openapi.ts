@@ -84,6 +84,7 @@ const spec = {
             description: "Audio of a standard localized prompt",
             content: {
               "audio/mpeg": { schema: { type: "string", format: "binary" } },
+              "audio/wav": { schema: { type: "string", format: "binary" } },
             },
           },
           400: errors[400],

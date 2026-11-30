@@ -79,3 +79,26 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Added a bounded clarification for unsupported intake. Gemini can select the first clarification style from a fixed list. The request contains only a generic interaction category. After another failed reply, the user can type, select symptoms, or continue for conservative guidance.
 - Rule version 1.2.0 adds low-mood and explicit self-harm phrases, a structured safety answer and emergency precedence. The English voice interaction was tested with simulated recognition. Clinical review, regional-language review and physical-phone voice checks remain open.
 - Type checking, lint, formatting, OpenAPI drift verification, 87 automated tests, 20 mobile browser tests and the Vercel production build passed. The optional connected-account and screenshot cases were skipped.
+
+## Follow-ups that retain what the user said
+
+- A spoken or tapped confirmation of “dep” continues directly to the safety question. A reply such as “No, it’s been two weeks” keeps both the answer and the reported duration. Aarika reads the duration back, avoids asking again, and lets the user edit the description.
+- For low mood alone, rule version 1.3.0 asks about daily functioning and records that answer in the clinician handoff. Unclear speech falls back to an editable description containing what the user already shared. Speech capture, duration parsing and safety remain local to the app flow.
+- Passed type checking, lint, formatting, the OpenAPI drift check, the production build, 88 automated tests and 21 mobile browser tests. The optional connected-account and screenshot cases were skipped. Compound safety replies and open-form daily-impact answers were tested in English with simulated speech. Regional-language review, clinician review and real-device voice checks remain open.
+
+## Separate symptom timelines and targeted follow-up
+
+- Rule version 1.4.0 captures a duration for each named symptom. A stated correction replaces the timing for that symptom alone. Ambiguous shared and conflicting timelines are left unresolved. Added fictional text coverage for English, Tamil, Telugu and Hindi.
+- Guided voice reads back the separate timings, skips the duration question when all timings are known, and names the remaining symptom when one of several timings is missing. “Answer now” opens recognition immediately during playback.
+- Handoffs show separate timings and remain compatible with existing single-duration records. The API rejects timings for unreported symptoms. The local PostgreSQL migration accepted an authenticated fictional handoff and rejected an unrelated symptom key and a nested transcript field. The migration was exercised in isolated PostgreSQL with local Auth stubs. The hosted database migration and connected Supabase browser test remain pending.
+- Type checking, lint, formatting, OpenAPI drift verification, 93 automated tests and the production build passed. The mobile suite passed 24 cases with two optional skips. The three new browser scenarios also passed on the final build after the multilingual parser update.
+- Real-phone and clinician validation remain open. Gemini continues to receive generic interaction categories. Sending patient descriptions to a model requires confirming the provider setup and data-handling terms. [Gemini API terms](https://ai.google.dev/gemini-api/terms)
+
+## First-visit language prompt, multilingual read-aloud, and intake flow
+
+- Added a first-visit language preference popup (`Which language do you prefer?` with English, தமிழ், తెలుగు, and हिन्दी) that remembers the user’s choice in browser storage and lets returning visitors go straight to the home screen.
+- Fixed regional-language read-aloud across browser and cloud speech: allowed matching online browser voices (`localService: false`) for standard prompts and consented readbacks while keeping unconsented personalized symptom readbacks local, and added Gemini `gemini-3.8-flash-tts` (`Sulafat`) synthesis with in-memory caching on `POST /api/v1/voice/prompt` for all static UI prompts in English, Tamil, Telugu, and Hindi (with ElevenLabs preferred when available).
+- Improved intake and extraction: fixed the Telugu self-attribution script typo (`నాకు`), expanded natural duration parsing (`a week`, `an hour`, `last night`, `this morning`, `eight`–`ten`), carried explicit age from initial descriptions into patient confirmation without re-asking, handled `"Yes"`/`"Not sure"` responses cleanly during intake, and clarified unclear onset replies once instead of ignoring them.
+- Added `docs/PHONE_QA.md` and `AARIKA_TEST_BASE_URL` preview support in `playwright.config.ts`.
+- Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 101 Vitest unit/contract tests, and 28 Playwright mobile browser tests (2 optional connected-account and screenshot cases skipped).
+- Known gaps: physical-phone audio/recognition evaluation across Tamil, Telugu, Hindi, and English, clinician review, and hosted Supabase migration/connected test remain pending.

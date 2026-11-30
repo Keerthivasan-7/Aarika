@@ -5,6 +5,7 @@ import {
   type Finding,
   type Patient,
   type Symptom,
+  type SymptomDurations,
 } from "./extraction";
 export const ruleVersion = rules.version;
 export const disclaimer = rules.disclaimer;
@@ -32,7 +33,8 @@ export type Question =
   | "severe"
   | "worsening"
   | "prolonged"
-  | "mood_safety";
+  | "mood_safety"
+  | "mood_impact";
 export const baseQuestions: Question[] = [
   "warning",
   "severe",
@@ -54,7 +56,7 @@ export interface Consultation {
   confirmed: Symptom[];
   warnings: Symptom[];
   answers: Partial<Record<Question, Answer>>;
-  duration?: Duration;
+  symptomDurations: SymptomDurations;
   outcome?: Outcome;
   questionIndex: number;
   unsupported: boolean;
@@ -69,6 +71,7 @@ export const initial = (): Consultation => ({
   answers: {},
   questionIndex: 0,
   unsupported: false,
+  symptomDurations: {},
 });
 export type Event =
   | { type: "describe" | "partial" | "revise"; text: string }
@@ -104,35 +107,49 @@ function safety(state: Consultation) {
     : state;
 }
 export function questions(state: Consultation): Question[] {
-  const routine = state.duration
-    ? baseQuestions.filter((q) => q !== "prolonged")
-    : baseQuestions;
-  return state.confirmed.includes("low_mood") && !state.answers.mood_safety
-    ? ["mood_safety", ...routine]
+  const moodOnly =
+    state.confirmed.length === 1 && state.confirmed[0] === "low_mood";
+  const routine =
+    state.confirmed.length > 0 &&
+    state.confirmed.every((code) => state.symptomDurations[code])
+      ? baseQuestions.filter((q) => q !== "prolonged")
+      : baseQuestions;
+  const relevant = moodOnly
+    ? routine.map((q) => (q === "severe" ? "mood_impact" : q))
     : routine;
+  return state.confirmed.includes("low_mood") && !state.answers.mood_safety
+    ? ["mood_safety", ...relevant]
+    : relevant;
 }
 export function decide(state: Consultation): Outcome {
   if (
     state.outcome === "EMERGENCY" ||
     unsafe(state).length ||
+    state.answers.mood_safety === "yes" ||
     state.answers.warning === "yes"
   )
     return "EMERGENCY";
   if (
     state.answers.warning !== "no" ||
-    state.answers.severe !== "no" ||
+    (state.confirmed.includes("low_mood") &&
+      state.answers.mood_safety !== "no") ||
+    (state.confirmed.length === 1 && state.confirmed[0] === "low_mood"
+      ? state.answers.mood_impact
+      : state.answers.severe) !== "no" ||
     state.answers.worsening !== "no" ||
     state.age === "infant"
   )
     return "DOCTOR_TODAY";
-  const duration = state.duration;
-  const days =
-    duration &&
-    (duration.unit === "hour"
-      ? duration.value / 24
-      : duration.unit === "week"
-        ? duration.value * 7
-        : duration.value);
+  const durations = state.confirmed.map((code) => state.symptomDurations[code]);
+  const known = durations.filter(
+    (duration): duration is Duration => duration !== undefined,
+  );
+  const longestDays = Math.max(
+    0,
+    ...known.map(({ value, unit }) =>
+      unit === "hour" ? value / 24 : unit === "week" ? value * 7 : value,
+    ),
+  );
   if (
     state.confirmed.length === 0 ||
     state.unsupported ||
@@ -149,12 +166,12 @@ export function decide(state: Consultation): Outcome {
     state.age === "older"
   )
     return "DOCTOR_TODAY";
-  if (days === undefined && state.answers.prolonged !== "no")
+  if (known.length !== durations.length && state.answers.prolonged !== "no")
     return state.answers.prolonged === "yes"
       ? "DOCTOR_FEW_DAYS"
       : "DOCTOR_TODAY";
   if (
-    (days ?? 0) >= rules.prolongedDays ||
+    longestDays >= rules.prolongedDays ||
     state.confirmed.some((s) => s !== "cough_cold") ||
     state.age !== "adult"
   )
@@ -186,7 +203,10 @@ export function transition(state: Consultation, event: Event): Consultation {
           ? report.patient
           : state.patient,
       age: report.reportedAge ?? state.age,
-      duration: report.duration ?? state.duration,
+      symptomDurations:
+        state.stage === "capture"
+          ? report.symptomDurations
+          : { ...state.symptomDurations, ...report.symptomDurations },
     });
     if (result.outcome === "EMERGENCY") return result;
     if (event.type === "revise") {
@@ -196,12 +216,26 @@ export function transition(state: Consultation, event: Event): Consultation {
         supportedSymptoms.includes(f.code),
       );
       const merged = new Map(state.findings.map((f) => [f.code, f]));
+      const symptomDurations = { ...state.symptomDurations };
       for (const code of state.confirmed) {
         if (!merged.has(code)) merged.set(code, { code, status: "reported" });
       }
       let changed = false;
       for (const finding of revisions) {
         const previous = merged.get(finding.code);
+        const timing = report.symptomDurations[finding.code];
+        const priorTiming = symptomDurations[finding.code];
+        if (
+          timing &&
+          (timing.unit !== priorTiming?.unit ||
+            timing.value !== priorTiming.value)
+        ) {
+          symptomDurations[finding.code] = timing;
+          changed = true;
+        } else if (finding.status !== "reported" && priorTiming) {
+          delete symptomDurations[finding.code];
+          changed = true;
+        }
         if (
           previous?.status === finding.status ||
           (!previous && finding.status === "negated")
@@ -215,7 +249,7 @@ export function transition(state: Consultation, event: Event): Consultation {
         ...state,
         stage: state.stage === "patient" ? "patient" : "confirmation",
         findings: [...merged.values()],
-        duration: undefined,
+        symptomDurations,
       };
     }
     if (event.type === "partial" || state.stage !== "capture") return state;
@@ -351,7 +385,7 @@ export function transition(state: Consultation, event: Event): Consultation {
             confirmed: [],
             answers: {},
             questionIndex: 0,
-            duration: undefined,
+            symptomDurations: {},
             unsupported: false,
           }
         : state;

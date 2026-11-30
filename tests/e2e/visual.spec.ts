@@ -6,6 +6,20 @@ test("checks keyboard focus, 320px reflow and common WCAG rules", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
+  const promptResults = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    promptResults.violations.map(({ id, nodes }) => ({
+      id,
+      nodes: nodes.map((node) => node.target),
+    })),
+  ).toEqual([]);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "English", exact: true })
+    .click();
+  await page.reload();
   await page.keyboard.press("Tab");
   await expect(page.locator(".skip-link")).toBeFocused();
   await page.keyboard.press("Enter");
@@ -37,6 +51,10 @@ test("captures fictional mobile reference screens when requested", async ({
   );
   await mkdir("docs/screenshots", { recursive: true });
   await page.goto("/");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "English", exact: true })
+    .click();
   await page
     .locator(".mascot-scene img")
     .evaluate((image: HTMLImageElement) => image.decode());

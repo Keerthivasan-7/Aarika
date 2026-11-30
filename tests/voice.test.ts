@@ -111,6 +111,32 @@ it("uses text when there is no matching local speech voice", () => {
   });
   expect(speak("தமிழ்", "ta-IN", 0.85, vi.fn())).toBe(false);
 });
+it("uses matching online voices for standard readouts when allowed", () => {
+  const speakFn = vi.fn();
+  vi.stubGlobal("speechSynthesis", {
+    getVoices: () => [
+      { lang: "ta-IN", localService: false, name: "Microsoft Valluvar" },
+      { lang: "ta-IN", localService: false, name: "Microsoft Pallavi" },
+    ],
+    cancel: vi.fn(),
+    speak: speakFn,
+  });
+  vi.stubGlobal(
+    "SpeechSynthesisUtterance",
+    class {
+      voice?: { name?: string };
+      lang?: string;
+    },
+  );
+  expect(speak("தமிழ்", "ta-IN", 0.85, vi.fn(), true)).toBe(true);
+  expect(speakFn).toHaveBeenCalledTimes(1);
+  const utterance = speakFn.mock.calls[0][0] as {
+    voice?: { name?: string };
+    lang?: string;
+  };
+  expect(utterance.voice?.name).toBe("Microsoft Pallavi");
+  expect(utterance.lang).toBe("ta-IN");
+});
 it("continues when an advertised local voice never begins playback", () => {
   vi.useFakeTimers();
   const cancel = vi.fn(),

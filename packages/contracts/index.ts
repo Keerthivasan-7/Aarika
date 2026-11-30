@@ -22,32 +22,50 @@ const questionSchema = z.enum([
   "worsening",
   "prolonged",
   "mood_safety",
+  "mood_impact",
 ]);
 const symptomSchema = z.enum(symptoms);
-export const cardSchema = z.strictObject({
-  id: z.uuid(),
-  createdAt: z.iso.datetime(),
-  language: languageSchema,
-  patient: patientSchema,
-  age: z.enum(ages),
-  symptoms: z.array(symptomSchema).max(16),
-  warningSigns: z.array(symptomSchema).max(13),
-  duration: z
-    .strictObject({
-      value: z.number().int().min(0).max(999),
-      unit: z.enum(["hour", "day", "week"]),
-    })
-    .optional(),
-  answers: z.partialRecord(questionSchema, answerSchema),
-  uncertain: z.array(symptomSchema).max(16),
-  unsupported: z.boolean(),
-  outcome: z.enum(outcomes),
-  version: z
-    .string()
-    .regex(/^\d+\.\d+\.\d+$/)
-    .max(15),
-  demo: z.boolean(),
+const durationSchema = z.strictObject({
+  value: z.number().int().min(0).max(999),
+  unit: z.enum(["hour", "day", "week"]),
 });
+export const cardSchema = z
+  .strictObject({
+    id: z.uuid(),
+    createdAt: z.iso.datetime(),
+    language: languageSchema,
+    patient: patientSchema,
+    age: z.enum(ages),
+    symptoms: z.array(symptomSchema).max(16),
+    warningSigns: z.array(symptomSchema).max(13),
+    duration: durationSchema.optional(),
+    symptomDurations: z.partialRecord(symptomSchema, durationSchema).optional(),
+    answers: z.partialRecord(questionSchema, answerSchema),
+    uncertain: z.array(symptomSchema).max(16),
+    unsupported: z.boolean(),
+    outcome: z.enum(outcomes),
+    version: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/)
+      .max(15),
+    demo: z.boolean(),
+  })
+  .refine(
+    (card) => {
+      if (!card.symptomDurations) return true;
+      const reported = new Set([...card.symptoms, ...card.warningSigns]);
+      return (
+        !card.duration &&
+        Object.keys(card.symptomDurations).every((code) =>
+          reported.has(code as (typeof symptoms)[number]),
+        )
+      );
+    },
+    {
+      path: ["symptomDurations"],
+      message: "Use one duration format and include only reported symptoms.",
+    },
+  );
 export type Card = z.infer<typeof cardSchema>;
 export const capabilitiesSchema = z.strictObject({
   wispr: z.boolean(),

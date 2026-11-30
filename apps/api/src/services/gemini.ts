@@ -3,6 +3,11 @@ import {
   conversationRepairResponse,
   type RepairInteraction,
 } from "../../../../packages/contracts";
+import type { Language } from "../../../../packages/localization";
+import {
+  guidePrompt,
+  type GuidePrompt,
+} from "../../../../packages/voice/prompts";
 
 const situation: Record<RepairInteraction, string> = {
   open_reply: "A voice interface expected an open-ended reply.",
@@ -57,4 +62,77 @@ export async function chooseRepairStyle(
       .map((part) => part.text ?? "")
       .join("") ?? "";
   return conversationRepairResponse.parse(JSON.parse(result));
+}
+
+const promptAudioCache = new Map<string, { audio: Buffer; mimeType: string }>();
+
+export async function synthesizeGeminiPrompt(
+  key: string,
+  language: Language,
+  prompt: GuidePrompt,
+  request: typeof fetch = fetch,
+) {
+  const cacheKey = `${language}:${prompt}`;
+  const cached = request === fetch ? promptAudioCache.get(cacheKey) : undefined;
+  if (cached) return cached;
+  const response = await request(
+    "https://generativelanguage.googleapis.com/v1beta/interactions",
+    {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "gemini-3.8-flash-tts",
+        input: [
+          {
+            type: "user_input",
+            content: [
+              {
+                type: "text",
+                text: guidePrompt(language, prompt),
+                annotations: [
+                  {
+                    type: "speech_metadata",
+                    style: "calm, warm, soothing, gentle",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: { type: "audio" },
+        generation_config: {
+          speech_config: [{ voice: "Sulafat" }],
+        },
+      }),
+      signal: AbortSignal.timeout(6500),
+      redirect: "error",
+    },
+  );
+  if (!response.ok) throw new Error("Prompt speech unavailable");
+  const data = (await response.json()) as {
+    steps?: {
+      content?: { type?: string; mime_type?: string; data?: string }[];
+    }[];
+  };
+  const part = data.steps
+    ?.flatMap((step) => step.content ?? [])
+    .filter((item) => item.type === "audio" && typeof item.data === "string")
+    .at(-1);
+  if (!part?.data) throw new Error("Invalid prompt audio");
+  const mimeType =
+    part.mime_type && part.mime_type.startsWith("audio/")
+      ? part.mime_type
+      : "audio/wav";
+  const audio = Buffer.from(part.data, "base64");
+  if (!audio.length || audio.length > 1_000_000)
+    throw new Error("Invalid prompt audio");
+  const entry = { audio, mimeType };
+  if (request === fetch) {
+    if (promptAudioCache.size >= 120) {
+      const oldest = promptAudioCache.keys().next().value;
+      if (oldest) promptAudioCache.delete(oldest);
+    }
+    promptAudioCache.set(cacheKey, entry);
+  }
+  return entry;
 }

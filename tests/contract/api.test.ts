@@ -4,7 +4,10 @@ import { once } from "node:events";
 import { createApp } from "../../apps/api/src/app";
 import { config } from "../../apps/api/src/config";
 import { synthesizePrompt } from "../../apps/api/src/services/elevenlabs";
-import { chooseRepairStyle } from "../../apps/api/src/services/gemini";
+import {
+  chooseRepairStyle,
+  synthesizeGeminiPrompt,
+} from "../../apps/api/src/services/gemini";
 import {
   RepositoryError,
   type ConsultationRepository,
@@ -74,6 +77,32 @@ const error = async (response: Response, status: number, code: string) => {
   expect(response.headers.get("cache-control")).toBe("no-store");
 };
 describe("API version 1", () => {
+  it("accepts structured timings for reported symptoms only", async () => {
+    const save = vi.fn(async () => {});
+    const call = await start(connected, {
+      authenticate: async () => ({ ...repo, save }),
+      mintVoiceToken: vi.fn(),
+    });
+    const card = {
+      ...sample,
+      symptoms: ["cough_cold", "fever"],
+      symptomDurations: { fever: { value: 1, unit: "day" } },
+    };
+    expect((await call("/consultations", "POST", card, "valid")).status).toBe(
+      204,
+    );
+    expect(save).toHaveBeenCalledWith(card);
+    await error(
+      await call(
+        "/consultations",
+        "POST",
+        { ...card, symptomDurations: { headache: { value: 1, unit: "day" } } },
+        "valid",
+      ),
+      400,
+      "INVALID_INPUT",
+    );
+  });
   it("serves health, capabilities and explicit unavailable responses", async () => {
     const call = await start();
     expect(await (await call("/health")).json()).toEqual({ status: "ok" });
@@ -300,4 +329,57 @@ it("sends Gemini only a generic interaction and rejects patient content", async 
   expect(String(mockFetch.mock.calls[0][1]?.body)).toContain(
     "A voice interface expected selection",
   );
+});
+it("uses Gemini TTS for preset prompts in regional languages when configured or as fallback", async () => {
+  const wavBytes = new Uint8Array([82, 73, 70, 70]);
+  const mockFetch = vi.fn<typeof fetch>(async () =>
+    Response.json({
+      steps: [
+        {
+          content: [
+            {
+              type: "audio",
+              mime_type: "audio/wav",
+              data: Buffer.from(wavBytes).toString("base64"),
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  const call = await start(
+    {
+      GEMINI_API_KEY: "fixture-only",
+      ELEVENLABS_API_KEY: "fixture-value",
+      ELEVENLABS_VOICE_ID: "fixtureVoice",
+    },
+    {
+      authenticate: vi.fn(),
+      mintVoiceToken: vi.fn(),
+      synthesizePrompt: async () => {
+        throw new Error("402 payment_required");
+      },
+      synthesizeGeminiPrompt: (key, language, prompt) =>
+        synthesizeGeminiPrompt(key, language, prompt, mockFetch),
+    },
+  );
+  expect(await (await call("/capabilities")).json()).toEqual({
+    wispr: false,
+    supabase: null,
+    naturalVoice: true,
+    conversationHelp: true,
+  });
+  const result = await call("/voice/prompt", "POST", {
+    language: "te",
+    prompt: "consent",
+  });
+  expect(result.status).toBe(200);
+  expect(result.headers.get("content-type")).toBe("audio/wav");
+  expect([...new Uint8Array(await result.arrayBuffer())]).toEqual([
+    ...wavBytes,
+  ]);
+  expect(JSON.parse(String(mockFetch.mock.calls[0][1]?.body))).toMatchObject({
+    model: "gemini-3.8-flash-tts",
+    generation_config: { speech_config: [{ voice: "Sulafat" }] },
+  });
 });

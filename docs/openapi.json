@@ -131,6 +131,12 @@
                   "type": "string",
                   "format": "binary"
                 }
+              },
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -965,6 +971,56 @@
             ],
             "additionalProperties": false
           },
+          "symptomDurations": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "low_mood",
+                "self_harm",
+                "chest_pain",
+                "breathing",
+                "face_droop",
+                "slurred_speech",
+                "one_sided_weakness",
+                "bleeding",
+                "seizure",
+                "unconscious",
+                "pregnancy_emergency",
+                "infant_fever",
+                "snakebite",
+                "poisoning",
+                "fever",
+                "cough_cold",
+                "stomach",
+                "headache",
+                "injury"
+              ]
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 999
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "hour",
+                    "day",
+                    "week"
+                  ]
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
           "answers": {
             "type": "object",
             "propertyNames": {
@@ -974,7 +1030,8 @@
                 "severe",
                 "worsening",
                 "prolonged",
-                "mood_safety"
+                "mood_safety",
+                "mood_impact"
               ]
             },
             "additionalProperties": {
@@ -1211,6 +1268,56 @@
                   ],
                   "additionalProperties": false
                 },
+                "symptomDurations": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string",
+                    "enum": [
+                      "low_mood",
+                      "self_harm",
+                      "chest_pain",
+                      "breathing",
+                      "face_droop",
+                      "slurred_speech",
+                      "one_sided_weakness",
+                      "bleeding",
+                      "seizure",
+                      "unconscious",
+                      "pregnancy_emergency",
+                      "infant_fever",
+                      "snakebite",
+                      "poisoning",
+                      "fever",
+                      "cough_cold",
+                      "stomach",
+                      "headache",
+                      "injury"
+                    ]
+                  },
+                  "additionalProperties": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "hour",
+                          "day",
+                          "week"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "unit"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "answers": {
                   "type": "object",
                   "propertyNames": {
@@ -1220,7 +1327,8 @@
                       "severe",
                       "worsening",
                       "prolonged",
-                      "mood_safety"
+                      "mood_safety",
+                      "mood_impact"
                     ]
                   },
                   "additionalProperties": {
@@ -1417,7 +1525,22 @@
               "warning",
               "severe",
               "worsening",
-              "prolonged"
+              "prolonged",
+              "lang",
+              "consent",
+              "mood_safety",
+              "mood_impact",
+              "intake_onset",
+              "intake_more",
+              "intake_more_detail",
+              "intake_dep",
+              "intake_mood_safety",
+              "intake_mood_safety_other",
+              "intake_mood_onset",
+              "outcome_home",
+              "outcome_few_days",
+              "outcome_today",
+              "outcome_emergency"
             ]
           }
         },

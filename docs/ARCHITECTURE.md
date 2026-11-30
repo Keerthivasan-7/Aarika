@@ -13,3 +13,5 @@ The mobile welcome design takes the single-action hierarchy, floating guide and 
 The optional guided voice mode reads localized prompts aloud, opens recognition after playback and uses the consultation reducer for both speech and keyboard replies. A symptom change returns to confirmation before updating the confirmed list. Provisional transcripts require review. Safety checks still evaluate interim and final input before routine dialogue.
 
 Guided symptom intake keeps accepted turns in the browser until the user explicitly finishes. Browser recognition can collect multiple finalized fragments with a brief pause window. The safety gate evaluates the combined description as each fragment arrives, and the handoff still uses confirmed structured data.
+
+Timing is associated with individual symptom codes. Ambiguous shared durations are left unresolved, and an explicit correction replaces only the named symptom’s timing. Handoffs with several concerns can store `symptomDurations` as structured quantities keyed by symptom code. Historic `duration` values remain readable, and the database rejects keys for unreported symptoms and extra fields inside each duration.

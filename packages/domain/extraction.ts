@@ -1,6 +1,7 @@
 import rules from "../rules/v1.json";
 export type Symptom = keyof typeof rules.phrases;
 export type Duration = { value: number; unit: "hour" | "day" | "week" };
+export type SymptomDurations = Partial<Record<Symptom, Duration>>;
 export type Patient =
   | "self"
   | "mother"
@@ -93,6 +94,8 @@ const patientAliases: Record<Exclude<Patient, "unknown">, string[]> = {
   self: ["i", "myself", "मेरे", "எனக்கு", "నాకు"],
 };
 const numbers: Record<string, number> = {
+  a: 1,
+  an: 1,
   one: 1,
   two: 2,
   three: 3,
@@ -100,6 +103,9 @@ const numbers: Record<string, number> = {
   five: 5,
   six: 6,
   seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
   ek: 1,
   do: 2,
   teen: 3,
@@ -161,8 +167,17 @@ const decimal = (text: string) =>
   });
 export function parseDuration(text: string): Duration | undefined {
   const value = decimal(normalize(text));
+  if (
+    /\b(?:\d{1,3}|one|two|three|four|five|six|seven)(?:\s*[-–]\s*|\s+(?:or|to)\s+)(?:\d{1,3}|one|two|three|four|five|six|seven)\b/u.test(
+      value,
+    )
+  )
+    return;
+  const durations = new Map<string, Duration>();
+  const add = (duration: Duration) =>
+    durations.set(durationText(duration), duration);
   for (const [unit, names] of Object.entries(units)) {
-    const match = value.match(
+    const matches = value.matchAll(
       new RegExp(
         "(?<!" +
           boundary +
@@ -173,18 +188,48 @@ export function parseDuration(text: string): Duration | undefined {
           ")(?!" +
           boundary +
           ")",
-        "iu",
+        "giu",
       ),
     );
-    if (match)
-      return {
+    for (const match of matches)
+      add({
         value: numbers[match[1]] ?? Number(match[1]),
         unit: unit as Duration["unit"],
-      };
+      });
   }
-  if (any(["yesterday", "कल से", "நேற்று", "నిన్న"]).test(value))
-    return { value: 1, unit: "day" };
+  if (
+    any([
+      "yesterday",
+      "last night",
+      "कल से",
+      "कल रात",
+      "நேற்று",
+      "நேற்று இரவு",
+      "నిన్న",
+      "నిన్న రాత్రి",
+    ]).test(value)
+  )
+    add({ value: 1, unit: "day" });
+  if (
+    any([
+      "today",
+      "this morning",
+      "tonight",
+      "आज",
+      "आज सुबह",
+      "இன்று",
+      "இன்று காலை",
+      "ఈ రోజు",
+      "ఈ రోజు ఉదయం",
+    ]).test(value)
+  )
+    add({ value: 0, unit: "day" });
+  if (durations.size === 1) return [...durations.values()][0];
 }
+
+const correctionMarker =
+  /^(?:actually|correction|i meant|असल में|सुधार|உண்மையில்|திருத்தம்|నిజానికి|సవరణ)(?:\s|$)/iu;
+const durationText = (value: Duration) => `${value.value}/${value.unit}`;
 export function extract(text: string) {
   const normalized = normalize(text);
   const patientMatches = Object.entries(patientAliases)
@@ -198,6 +243,8 @@ export function extract(text: string) {
         ? patientMatches[0]
         : "unknown";
   const statuses = new Map<Symptom, Set<Finding["status"]>>();
+  const timings = new Map<Symptom, Map<string, Duration>>();
+  const unassigned = new Map<string, Duration>();
   const patternGroups = [
     {
       entries: Object.entries(rules.phrases) as [Symptom, string[]][],
@@ -208,7 +255,14 @@ export function extract(text: string) {
       negative: true,
     },
   ];
-  for (const clause of normalized.split(clauses)) {
+  let correcting = false;
+  const parts = normalized.split(new RegExp(`(${clauses.source})`, "iu"));
+  for (const [position, part] of parts.entries()) {
+    const clause = part.trim();
+    if (!clause) continue;
+    const marker = correctionMarker.exec(clause)?.[0];
+    if (marker) correcting = true;
+    if (position % 2 !== 0 || marker === clause) continue;
     const matches = patternGroups
       .flatMap(({ entries, negative }) =>
         entries.flatMap(([code, names]) =>
@@ -232,6 +286,7 @@ export function extract(text: string) {
         ),
       )
       .sort((a, b) => a.start - b.start || b.end - a.end);
+    let earlierTiming = false;
     for (const [index, match] of matches.entries()) {
       if (
         matches.some(
@@ -271,7 +326,37 @@ export function extract(text: string) {
       const set = statuses.get(match.code) ?? new Set<Finding["status"]>();
       set.add(status);
       statuses.set(match.code, set);
+      if (status !== "reported") continue;
+      const timing = parseDuration(after);
+      if (!timing) continue;
+      // A bare duration after a list can refer to the entire list.
+      if (
+        previous &&
+        !earlierTiming &&
+        !any([
+          "started",
+          "began",
+          "since",
+          "शुरू हुआ",
+          "तब से",
+          "தொடங்கியது",
+          "ஆரம்பித்தது",
+          "మొదలైంది",
+        ]).test(after)
+      )
+        continue;
+      earlierTiming = true;
+      const values = correcting
+        ? new Map<string, Duration>()
+        : (timings.get(match.code) ?? new Map<string, Duration>());
+      values.set(durationText(timing), timing);
+      timings.set(match.code, values);
     }
+    if (!matches.length) {
+      const timing = parseDuration(clause);
+      if (timing) unassigned.set(durationText(timing), timing);
+    }
+    correcting = false;
   }
   const findings: Finding[] = [...statuses].map(([code, states]) => ({
     code,
@@ -284,9 +369,30 @@ export function extract(text: string) {
             ? "reported"
             : "negated",
   }));
+  const active = findings.filter((finding) => finding.status !== "negated");
+  const symptomDurations: SymptomDurations = {};
+  for (const finding of active) {
+    if (finding.status !== "reported") continue;
+    const values =
+      timings.get(finding.code) ??
+      (active.length === 1 ? unassigned : undefined);
+    if (values?.size === 1)
+      symptomDurations[finding.code] = [...values.values()][0];
+  }
   const ageInMonths = normalized.match(
     /(?:^|[^\p{L}\p{N}])([0-2])\s*(?:-\s*)?(?:months? old|month-old)(?![\p{L}\p{N}])/iu,
   );
+  const olderBabyMonths = normalized.match(
+    /(?:^|[^\p{L}\p{N}])([3-9]|1[0-1])\s*(?:-\s*)?(?:months? old|month-old)(?![\p{L}\p{N}])/iu,
+  );
+  const explicitYearMatch =
+    normalized.match(
+      /(?:^|[^\p{L}\p{N}])(\d{1,3})\s*(?:-?\s*years?\s*old|\s*yrs?\s*old|\s*year-old|\s*வயது|\s*ఏళ్లు|\s*साल)(?![\p{L}\p{N}])/iu,
+    ) ??
+    normalized.match(
+      /(?:^|[^\p{L}\p{N}])(?:aged?|age\s+is|i\s+am|i'm|she\s+is|she's|he\s+is|he's|(?:mother|father|mom|dad|son|daughter|child|wife|husband|brother|sister|friend)\s+is)\s+(\d{1,3})(?=\s*(?:[,.;!?]|and\b|with\b|$))/iu,
+    );
+  const ageYears = explicitYearMatch ? Number(explicitYearMatch[1]) : undefined;
   const reportedAge =
     any([
       "newborn",
@@ -296,11 +402,23 @@ export function extract(text: string) {
       "నవజాత శిశువు",
     ]).test(normalized) || ageInMonths
       ? ("infant" as const)
-      : undefined;
+      : olderBabyMonths
+        ? ("under5" as const)
+        : ageYears !== undefined && ageYears >= 1 && ageYears <= 120
+          ? ageYears < 5
+            ? ("under5" as const)
+            : ageYears < 18
+              ? ("child" as const)
+              : ageYears < 60
+                ? ("adult" as const)
+                : ("older" as const)
+          : undefined;
   return {
     findings,
     patient,
-    duration: parseDuration(normalized),
+    duration:
+      active.length === 1 ? symptomDurations[active[0].code] : undefined,
+    symptomDurations,
     reportedAge,
   };
 }

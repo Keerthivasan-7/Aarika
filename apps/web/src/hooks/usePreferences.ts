@@ -15,26 +15,47 @@ const defaults = {
   contrast: false,
   reduced: false,
 } as const;
+const storageKey = "aarika-appearance";
 export function usePreferences() {
+  const [languageSaved, setLanguageSaved] = useState(() => {
+    try {
+      return schema.safeParse(
+        JSON.parse(localStorage.getItem(storageKey) ?? "null"),
+      ).success;
+    } catch {
+      return false;
+    }
+  });
   const [preferences, set] = useState<z.infer<typeof schema>>(() => {
     try {
       return schema.parse(
-        JSON.parse(localStorage.getItem("aarika-appearance") ?? "null"),
+        JSON.parse(localStorage.getItem(storageKey) ?? "null"),
       );
     } catch {
       return defaults;
     }
   });
   useEffect(() => {
-    try {
-      localStorage.setItem("aarika-appearance", JSON.stringify(preferences));
-    } catch {
-      /* Temporary preferences still work. */
+    if (languageSaved) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(preferences));
+      } catch {
+        /* Temporary preferences still work. */
+      }
     }
     document.documentElement.lang = preferences.language;
     document.documentElement.dataset.large = String(preferences.large);
     document.documentElement.dataset.contrast = String(preferences.contrast);
     document.documentElement.dataset.reduced = String(preferences.reduced);
-  }, [preferences]);
-  return [preferences, set] as const;
+  }, [preferences, languageSaved]);
+  const updatePreferences: typeof set = (value) => {
+    setLanguageSaved(true);
+    set(value);
+  };
+  return [
+    preferences,
+    updatePreferences,
+    languageSaved,
+    () => setLanguageSaved(true),
+  ] as const;
 }

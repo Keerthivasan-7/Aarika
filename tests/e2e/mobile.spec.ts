@@ -1,9 +1,35 @@
 import { test, expect, type Page } from "@playwright/test";
+async function chooseInitialLanguage(page: Page, language = "English") {
+  const dialog = page.getByRole("dialog");
+  if (await dialog.isVisible())
+    await dialog.getByRole("button", { name: language, exact: true }).click();
+}
 async function demo(page: Page, name: string) {
   await page.goto("/");
+  await chooseInitialLanguage(page);
   await page.getByRole("button", { name: "Try a demo" }).click();
   await page.getByRole("button", { name, exact: true }).click();
 }
+test("asks for preferred language on first visit and remembers the choice", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Which language do you prefer?" }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "தமிழ்", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "இன்று எப்படி இருக்கிறீர்கள்?" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "இன்று எப்படி இருக்கிறீர்கள்?" }),
+  ).toBeVisible();
+});
 test("guest emergency bypasses questions and creates a print-ready handoff", async ({
   page,
 }) => {
@@ -31,6 +57,7 @@ test("tap-only guest check supports local consent, history and deletion", async 
   page,
 }) => {
   await page.goto("/");
+  await chooseInitialLanguage(page);
   await page.getByRole("button", { name: "Start health check" }).click();
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -60,6 +87,7 @@ test("switches through four mobile languages without horizontal overflow", async
   page,
 }) => {
   await page.goto("/");
+  await chooseInitialLanguage(page);
   for (const language of ["தமிழ்", "తెలుగు", "हिन्दी", "English"]) {
     await page
       .getByRole("button", { name: /Language|மொழி|భాష|भाषा/ })
@@ -93,6 +121,7 @@ test("offline reload keeps fictional demonstrations and rules available", async 
   context,
 }) => {
   await page.goto("/");
+  await chooseInitialLanguage(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -144,6 +173,7 @@ test("permission denial gives a usable typed fallback", async ({ page }) => {
     });
   });
   await page.goto("/");
+  await chooseInitialLanguage(page);
   await page.getByRole("button", { name: "Start health check" }).click();
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();

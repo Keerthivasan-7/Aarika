@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("an authenticated account can explicitly save, read and delete a summary", async ({
+test("an authenticated account can explicitly save, read and delete a handoff with symptom timelines", async ({
   request,
 }) => {
   const url = process.env.SUPABASE_URL,
@@ -22,15 +22,19 @@ test("an authenticated account can explicitly save, read and delete a summary", 
     id: crypto.randomUUID(),
     createdAt: new Date().toISOString(),
     language: "en",
-    patient: "self",
+    patient: "mother",
     age: "adult",
-    symptoms: ["cough_cold"],
+    symptoms: ["cough_cold", "fever"],
+    symptomDurations: {
+      cough_cold: { value: 3, unit: "day" },
+      fever: { value: 1, unit: "day" },
+    },
     warningSigns: [],
     answers: { warning: "no" },
     uncertain: [],
     unsupported: false,
     outcome: "DOCTOR_FEW_DAYS",
-    version: "1.0.0",
+    version: "1.4.0",
     demo: true,
   };
   const previous = await request.get("/api/v1/consents/cloud", { headers });

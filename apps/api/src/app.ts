@@ -20,7 +20,7 @@ import type { Config } from "./config";
 import { authenticate, RepositoryError } from "./repositories/supabase";
 import { mintVoiceToken } from "./services/wispr";
 import { synthesizePrompt } from "./services/elevenlabs";
-import { chooseRepairStyle } from "./services/gemini";
+import { chooseRepairStyle, synthesizeGeminiPrompt } from "./services/gemini";
 const status: Record<ErrorCode, number> = {
   INVALID_INPUT: 400,
   UNAUTHENTICATED: 401,
@@ -42,6 +42,7 @@ type Dependencies = {
   authenticate: typeof authenticate;
   mintVoiceToken: typeof mintVoiceToken;
   synthesizePrompt?: typeof synthesizePrompt;
+  synthesizeGeminiPrompt?: typeof synthesizeGeminiPrompt;
   chooseRepairStyle?: typeof chooseRepairStyle;
 };
 function verifyOrigin(req: Request) {
@@ -105,7 +106,9 @@ export function createApp(
     res.json({
       wispr: Boolean(config.wisprKey),
       supabase: config.supabase,
-      ...(config.naturalVoice ? { naturalVoice: true } : {}),
+      ...(config.naturalVoice || config.geminiKey
+        ? { naturalVoice: true }
+        : {}),
       ...(config.geminiKey ? { conversationHelp: true } : {}),
     }),
   );
@@ -119,14 +122,30 @@ export function createApp(
       throw new ApiError("UPSTREAM_UNAVAILABLE");
     }
   });
-  api.post("/voice/prompt", limit(24), async (req, res) => {
+  api.post("/voice/prompt", limit(40), async (req, res) => {
     const { language, prompt } = voicePromptRequest.parse(req.body);
     verifyOrigin(req);
-    if (!config.naturalVoice) throw new ApiError("NOT_CONFIGURED");
+    if (!config.naturalVoice && !config.geminiKey)
+      throw new ApiError("NOT_CONFIGURED");
+    if (config.naturalVoice) {
+      try {
+        const render = dependencies.synthesizePrompt ?? synthesizePrompt;
+        const audio = await render(config.naturalVoice, language, prompt);
+        res.type("audio/mpeg").send(audio);
+        return;
+      } catch {
+        if (!config.geminiKey) throw new ApiError("UPSTREAM_UNAVAILABLE");
+      }
+    }
     try {
-      const render = dependencies.synthesizePrompt ?? synthesizePrompt;
-      const audio = await render(config.naturalVoice, language, prompt);
-      res.type("audio/mpeg").send(audio);
+      const renderGemini =
+        dependencies.synthesizeGeminiPrompt ?? synthesizeGeminiPrompt;
+      const { audio, mimeType } = await renderGemini(
+        config.geminiKey!,
+        language,
+        prompt,
+      );
+      res.type(mimeType).send(audio);
     } catch {
       throw new ApiError("UPSTREAM_UNAVAILABLE");
     }

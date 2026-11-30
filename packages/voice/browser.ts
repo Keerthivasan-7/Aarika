@@ -121,20 +121,26 @@ export function speak(
   locale: string,
   rate: number,
   done: () => void,
+  allowOnline = false,
 ) {
   const synthesizer = globalThis.speechSynthesis;
-  const matching = synthesizer
-    ?.getVoices()
-    .filter(
-      (v) => v.localService && v.lang.split("-")[0] === locale.split("-")[0],
-    );
+  const prefix = locale.split("-")[0];
+  const voices = synthesizer?.getVoices() ?? [];
+  const localMatching = voices.filter(
+    (v) => v.localService && v.lang.split("-")[0] === prefix,
+  );
+  const matching = localMatching.length
+    ? localMatching
+    : allowOnline
+      ? voices.filter((v) => v.lang.split("-")[0] === prefix)
+      : [];
   const gentleVoiceNames =
-    /\b(female|heera|veena|lekha|ananya|shruti|kalpana|samantha|tessa|ava|aria|zira|jenny)\b/i;
+    /\b(female|heera|veena|lekha|ananya|shruti|kalpana|swara|pallavi|vani|neerja|priya|samantha|tessa|ava|aria|zira|jenny)\b/i;
   const voice =
-    matching?.find((v) => v.lang === locale && gentleVoiceNames.test(v.name)) ??
-    matching?.find((v) => gentleVoiceNames.test(v.name)) ??
-    matching?.find((v) => v.lang === locale) ??
-    matching?.[0];
+    matching.find((v) => v.lang === locale && gentleVoiceNames.test(v.name)) ??
+    matching.find((v) => gentleVoiceNames.test(v.name)) ??
+    matching.find((v) => v.lang === locale) ??
+    matching[0];
   if (!voice) return false;
   stopLocalSpeech();
   const session = playback;

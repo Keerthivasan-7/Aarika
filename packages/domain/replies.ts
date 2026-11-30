@@ -1,5 +1,5 @@
 import { ages, type Age, type Answer, type Question } from "./conversation";
-import { extract, normalize } from "./extraction";
+import { extract, normalize, parseDuration } from "./extraction";
 
 const responses: Record<Answer, readonly string[]> = {
   yes: [
@@ -99,6 +99,17 @@ const specificReplies: Partial<
       "i'm not thinking about hurting myself",
     ],
   },
+  mood_impact: {
+    yes: [
+      "i can't sleep",
+      "i cannot sleep",
+      "i can barely sleep",
+      "i'm struggling to eat",
+      "i am struggling to eat",
+      "i can't get out of bed",
+    ],
+    no: ["i can still do my daily tasks", "i can still take care of myself"],
+  },
   severe: {
     yes: ["the symptoms are severe", "it is severe", "it's severe"],
     no: ["the symptoms are not severe", "it isn't severe", "it's mild"],
@@ -145,8 +156,18 @@ export function questionAnswer(
     ).find(([, phrases]) => phrases.includes(value))?.[0]
   );
 }
+
+export function moodSafetyReply(text: string) {
+  const answer = questionAnswer("mood_safety", text);
+  if (answer) return { answer, detail: "" };
+  // Accept a negative answer with a duration only. Other trailing words may change its meaning.
+  const detail = normalize(text).match(
+    /^no(?:[,.;]\s*|\s+)((?:(?:it has been|it's been|for|about)\s+)*(?:\d{1,3}|one|two|three|four|five|six|seven)\s+(?:hours?|days?|weeks?))[.!?]?$/u,
+  )?.[1];
+  if (detail && parseDuration(detail)) return { answer: "no" as const, detail };
+}
 const self =
-  /^(?:me|for me|myself|for myself|எனக்கு|நాకు|मेरे लिए)(?:[,.! ]|$)/u;
+  /^(?:me|for me|myself|for myself|நான்|எனக்கு|నేను|నాకు|मैं|मेरे लिए)(?:[,.! ]|$)/u;
 const yearWords =
   /(?:^|[^\p{N}])(\d{1,3})\s*(?:-?\s*years?\s*old|\s*வயது|\s*ఏళ్లు|\s*साल)/u;
 export function patientReply(text: string, labels: Record<Age, string>) {
