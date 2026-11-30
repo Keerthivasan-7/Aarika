@@ -40,6 +40,14 @@ test("an authenticated account can explicitly save, read and delete a handoff wi
   const previous = await request.get("/api/v1/consents/cloud", { headers });
   expect(previous.ok()).toBeTruthy();
   const { granted } = await previous.json();
+  const records = [
+    record,
+    ...["ta", "te", "hi", "ml", "kn"].map((language) => ({
+      ...record,
+      id: crypto.randomUUID(),
+      language,
+    })),
+  ];
   try {
     expect(
       (
@@ -49,25 +57,25 @@ test("an authenticated account can explicitly save, read and delete a handoff wi
         })
       ).ok(),
     ).toBeTruthy();
-    expect((await request.post(path, { headers, data: record })).status()).toBe(
-      204,
-    );
-    expect((await request.post(path, { headers, data: record })).status()).toBe(
-      204,
-    );
-    expect(
-      await (
-        await request.get(path + "/" + record.id + "/handoff", { headers })
-      ).json(),
-    ).toEqual(record);
-    expect(
-      (await request.delete(path + "/" + record.id, { headers })).status(),
-    ).toBe(204);
-    expect(
-      (await request.get(path + "/" + record.id, { headers })).status(),
-    ).toBe(404);
+    for (const handoff of records) {
+      const recordPath = path + "/" + handoff.id;
+      expect(
+        (await request.post(path, { headers, data: handoff })).status(),
+      ).toBe(204);
+      expect(
+        (await request.post(path, { headers, data: handoff })).status(),
+      ).toBe(204);
+      const saved = await request.get(recordPath + "/handoff", { headers });
+      expect(saved.ok()).toBeTruthy();
+      expect(await saved.json()).toEqual(handoff);
+      expect((await request.delete(recordPath, { headers })).status()).toBe(
+        204,
+      );
+      expect((await request.get(recordPath, { headers })).status()).toBe(404);
+    }
   } finally {
-    await request.delete(path + "/" + record.id, { headers });
+    for (const handoff of records)
+      await request.delete(path + "/" + handoff.id, { headers });
     if (!granted)
       await request.put("/api/v1/consents/cloud", {
         headers,

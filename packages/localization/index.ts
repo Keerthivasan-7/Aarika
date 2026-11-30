@@ -20,6 +20,7 @@ function withFallback(partial: PartialCopy): Copy {
     detail: { ...en.detail, ...partial.detail },
     demo: { ...en.demo, ...partial.demo },
     site: { ...en.site, ...partial.site },
+    report: { ...en.report, ...partial.report },
   };
 }
 export const translations = {

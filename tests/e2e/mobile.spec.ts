@@ -99,7 +99,9 @@ test("guest emergency bypasses questions and creates a print-ready handoff", asy
   ).toHaveAttribute("href", "tel:108");
   await page.getByRole("button", { name: "Doctor handoff card" }).click();
   await expect(
-    page.getByText("Chest pain or heaviness", { exact: true }),
+    page
+      .getByRole("article", { name: "Doctor handoff card" })
+      .getByText("Chest pain or heaviness", { exact: true }),
   ).toBeVisible();
   await page.emulateMedia({ media: "print" });
   await expect(
@@ -137,7 +139,7 @@ test("tap-only guest check supports local consent, history and deletion", async 
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Save on this device" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Start a new check" }).click();
+  await page.getByRole("button", { name: "Back to Home", exact: true }).click();
   await page
     .getByRole("button", { name: "Open navigation menu", exact: true })
     .click();
@@ -147,6 +149,49 @@ test("tap-only guest check supports local consent, history and deletion", async 
     .click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("No saved summaries yet.")).toBeVisible();
+});
+test("displays expandable health assessment report sections and starts a new conversation cleanly", async ({
+  page,
+}) => {
+  await demo(page, "Fever and headache");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Myself", exact: true }).click();
+  await page.getByRole("combobox").selectOption("adult");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  for (let i = 0; i < 4; i++)
+    await page.getByRole("button", { name: "No", exact: true }).click();
+  await page.getByRole("button", { name: "Doctor handoff card" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your Health Assessment Report" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download Report", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      /intended for informational purposes only and is not a substitute for professional medical diagnosis/,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Your health matters. Aarika is here to support you on your healthcare journey.",
+    ),
+  ).toBeVisible();
+  const conditionsBtn = page.getByRole("button", {
+    name: "Possible Conditions",
+  });
+  await expect(conditionsBtn).toHaveAttribute("aria-expanded", "true");
+  await conditionsBtn.click();
+  await expect(conditionsBtn).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Expand all", exact: true }).click();
+  await expect(conditionsBtn).toHaveAttribute("aria-expanded", "true");
+  await page
+    .getByRole("button", { name: "Start New Conversation", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Before we start" }),
+  ).toBeVisible();
 });
 test("switches through six mobile languages without horizontal overflow", async ({
   page,

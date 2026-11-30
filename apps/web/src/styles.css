@@ -753,6 +753,206 @@ blockquote {
 .handoff-actions {
   margin-top: 12px;
 }
+.handoff {
+  display: grid;
+  gap: 20px;
+}
+.assessment-report {
+  display: grid;
+  gap: 16px;
+}
+.report-hero {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+.report-hero-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.report-heading {
+  font-size: clamp(1.5rem, 5.5vw, 1.95rem);
+  letter-spacing: -0.03em;
+}
+.outcome-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 13px;
+  border-radius: 99px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--soft);
+  color: var(--green-dark);
+  border: 1px solid var(--line);
+}
+.outcome-pill.DOCTOR_FEW_DAYS {
+  background: #fbf4df;
+  border-color: #e8dbae;
+  color: #5e4107;
+}
+.outcome-pill.DOCTOR_TODAY {
+  background: #fff0e0;
+  border-color: #edd1b7;
+  color: #7c350d;
+}
+.outcome-pill.EMERGENCY {
+  background: #faeae5;
+  border-color: #e9c3bc;
+  color: #8b2c24;
+}
+.report-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.report-sections {
+  display: grid;
+  gap: 10px;
+}
+.report-section {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.report-section.warning {
+  border-color: #edd1b7;
+  background: #fff8f2;
+}
+.report-section.urgent {
+  border-color: #e9c3bc;
+  background: #fdf4f2;
+}
+.report-section-trigger {
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: start;
+  font-weight: 700;
+  color: var(--ink);
+}
+.report-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.report-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--green);
+}
+.report-section.warning .report-section-icon,
+.report-section.urgent .report-section-icon {
+  background: #faeae5;
+  color: #8b2c24;
+}
+.accordion-chevron {
+  transition: transform 180ms ease;
+  color: var(--muted);
+}
+.accordion-chevron.open {
+  transform: rotate(180deg);
+}
+.report-section-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 200ms ease,
+    visibility 200ms ease;
+}
+.report-section-body.open {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.report-section-inner {
+  overflow: hidden;
+  padding: 0 16px;
+}
+.report-section-body.open .report-section-inner {
+  padding: 2px 16px 16px;
+}
+.report-kv {
+  display: grid;
+  gap: 8px;
+}
+.report-kv div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.4fr);
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.report-kv dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.report-kv dd {
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+.mono-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+}
+.report-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.report-disclaimer {
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px 16px;
+  font-size: 0.85rem;
+  color: var(--green-dark);
+  line-height: 1.5;
+}
+.report-state {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 24px;
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.report-nav {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+}
+.report-closing {
+  color: var(--green-dark);
+  font-weight: 650;
+}
+.report-nav-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .settings-card,
 .history-row {
   background: white;
@@ -1240,8 +1440,21 @@ dialog::backdrop {
   .emergency-strip,
   .skip-link,
   .handoff-actions,
+  .report-toolbar,
+  .report-nav,
+  .accordion-chevron,
   .demo-badge {
     display: none !important;
+  }
+  .report-section-body {
+    grid-template-rows: 1fr !important;
+    visibility: visible !important;
+  }
+  .report-section-inner {
+    padding: 2px 16px 14px !important;
+  }
+  .report-section {
+    break-inside: avoid;
   }
   .main,
   .main.inner,

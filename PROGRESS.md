@@ -111,3 +111,17 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Applied the deep teal (`#0f6e75`), soft mint, warm orange accent, and emergency red (`#d62828`) theme with `prefers-reduced-motion` and 320px reflow support.
 - Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 105 Vitest tests, and 29 Playwright mobile/WCAG tests (2 optional connected-account and screenshot cases skipped).
 - Known gaps: the new `six_languages` migration has not yet been applied to a live Supabase instance, and physical-phone audio/clinical review across all six languages remain open.
+
+## Health Assessment Report additions on the report page
+
+- Added the structured **Your Health Assessment Report** view inside [Handoff.tsx](file:///C:/Projects/Aarika/apps/web/src/components/Handoff.tsx) while preserving the existing printable **Doctor handoff card** and its save/copy/share/print controls.
+- Included eight expandable/collapsible report sections (`Patient Information`, `Reported Symptoms`, `AI Assessment`, `Possible Conditions`, `AI Recommendations`, `Medication Guidance`, `Doctor Consultation`, `Warning Signs`) with smooth reduced-motion-safe transitions, a `Download Report` PDF print action, `Expand all`/`Collapse all`, loading/empty/error states, an unsaved-report exit guard for non-demo checks, the required medical disclaimer, and bottom navigation (`Start New Conversation` primary + `Back to Home` secondary + closing message).
+- Preserved clinical safety boundaries: Possible Conditions and Medication Guidance never fabricate unvalidated diagnoses, confidence percentages, or medicine/dosage prescriptions.
+- Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 106 Vitest tests, and 30 Playwright mobile/WCAG tests (2 optional connected-account and screenshot cases skipped).
+
+## Six-language phone milestone preview
+
+- Deployed a Vercel preview from commit `9e3106a` and verified the app shell and JSON health endpoint in a fresh authorized session. Seven hosted mobile browser tests passed for onboarding, language switching, navigation and emergency controls, separate caregiver timelines, focused follow-up, prompt interruption, and guest configuration. These tests use simulated speech.
+- Applied the timeline and six-language migrations to an isolated local Supabase stack. The authenticated test obtained consent and saved, read, and deleted fictional timeline handoffs in every supported language. All 13 ownership and RLS checks passed. No hosted database was modified.
+- Added `docs/PHONE_QA.md` for Android and iPhone sessions and a repeatable scoring sheet. The remaining milestone is a real participant completing the caregiver scenario without coaching. Clinician review and physical-phone speech checks remain open.
+

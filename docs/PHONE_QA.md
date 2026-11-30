@@ -4,7 +4,7 @@ The milestone is a caregiver completing a fictional check without coaching and p
 
 ## Run the test
 
-Use Safari on an iPhone and Chrome on an Android phone. Open the Vercel preview over HTTPS, choose the participant’s language, and use a fresh session for each scenario. Have the participant use their own words before supplying an example. Use fictional details throughout. Keep microphone-denied, offline, and connected tests separate so failures are easier to attribute.
+Use Safari on an iPhone and Chrome on an Android phone. Open the Vercel preview over HTTPS, choose the participant’s language, and use a fresh session for each scenario. Cover English, Tamil, Hindi, Telugu, Malayalam, and Kannada. Note any unexpected English fallback in another language. Have the participant use their own words before supplying an example. Use fictional details throughout. Keep microphone-denied, offline, and connected tests separate so failures are easier to attribute.
 
 | Scenario | Give the participant | Observe |
 | --- | --- | --- |
@@ -25,4 +25,4 @@ Example row format without sample results:
 | Case | Phone and browser | Language | Provider | Noise | Independent | Elapsed | Repeats | Fields correct | Understood next step |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 
-Use the isolated Supabase account for connected storage verification. The guest phone run can use the device-save option with fictional data and delete the record afterward. The browser suite can point at a reachable preview with `AARIKA_TEST_BASE_URL` set to its HTTPS origin. [Vercel preview sharing](https://vercel.com/docs/deployments/sharing-deployments)
+Use the isolated Supabase account for connected storage verification. The guest phone run can use the device-save option with fictional data and delete the record afterward. Set `AARIKA_TEST_BASE_URL` to the preview’s HTTPS origin to run the browser suite remotely. For protected previews, set `AARIKA_TEST_PREVIEW_STATE` to an ignored Playwright storage-state file from an authorized session. [Vercel preview sharing](https://vercel.com/docs/deployments/sharing-deployments)

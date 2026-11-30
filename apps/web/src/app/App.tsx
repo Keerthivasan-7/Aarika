@@ -276,6 +276,7 @@ export function App() {
   const [confirmed, setConfirmed] = useState<Symptom[]>([]);
   const [card, setCard] = useState<Card>();
   const [past, setPast] = useState<Card>();
+  const [reportSaved, setReportSaved] = useState(false);
   const configured = useRef(false);
   const speechTurn = useRef(0);
   const remotePlayback = useRef<AbortController>();
@@ -356,6 +357,7 @@ export function App() {
       setDraft("");
       stopSpeech();
       void manager.cancel();
+      setReportSaved(false);
       setCard(
         buildCard(
           after,
@@ -375,6 +377,10 @@ export function App() {
     setPanel("home");
     setConsult(initial());
     setCard(undefined);
+    setReportSaved(false);
+    setPatient("unknown");
+    setAge("unknown");
+    setConfirmed([]);
     setDraft("");
     setIntake(undefined);
     setDemo(undefined);
@@ -1253,9 +1259,23 @@ export function App() {
     setDraft("");
     setVoiceMessage("");
   }
+  const confirmLeaveReport = () =>
+    !(state.stage === "handoff" && card && !card.demo && !reportSaved) ||
+    window.confirm(copy.report.unsavedConfirm);
   const showOnboarding = pathname === "/" && panel === "home" && !languageSaved;
   let content: ReactNode;
-  if (past) content = <Handoff key={past.id} card={past} t={t} />;
+  if (past)
+    content = (
+      <Handoff
+        key={past.id}
+        card={past}
+        copy={copy}
+        onBackHome={() => {
+          setPast(undefined);
+          navigate("/");
+        }}
+      />
+    );
   else if (pathname === "/settings")
     content = (
       <Settings
@@ -1767,25 +1787,27 @@ export function App() {
       );
     } else if (state.stage === "handoff" && card)
       step = (
-        <>
-          <Handoff
-            key={card.id}
-            card={card}
-            t={t}
-            save={() => localHistory.save(card)}
-            cloudSave={
-              cloud.repository && !card.demo
-                ? async () => {
-                    await cloud.repository!.consent(true);
-                    await cloud.repository!.save(card);
-                  }
-                : undefined
-            }
-          />
-          <button className="secondary handoff-actions" onClick={goHome}>
-            {t.new}
-          </button>
-        </>
+        <Handoff
+          key={card.id}
+          card={card}
+          copy={copy}
+          save={() => localHistory.save(card)}
+          cloudSave={
+            cloud.repository && !card.demo
+              ? async () => {
+                  await cloud.repository!.consent(true);
+                  await cloud.repository!.save(card);
+                }
+              : undefined
+          }
+          onExportOrSave={() => setReportSaved(true)}
+          onStartNew={() => {
+            if (confirmLeaveReport()) open("consent");
+          }}
+          onBackHome={() => {
+            if (confirmLeaveReport()) goHome();
+          }}
+        />
       );
     content = (
       <div className="stack wide-gap">

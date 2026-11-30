@@ -284,8 +284,11 @@ test("carries a compound spoken reply through to a structured handoff", async ({
     page.getByRole("heading", { name: "Seek medical care today" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Doctor handoff card" }).click();
-  await expect(page.getByText("2 weeks", { exact: true })).toBeVisible();
-  await expect(page.getByText(/manage daily tasks\? Yes/)).toBeVisible();
+  const handoffCard = page.getByRole("article", {
+    name: "Doctor handoff card",
+  });
+  await expect(handoffCard.getByText("2 weeks", { exact: true })).toBeVisible();
+  await expect(handoffCard.getByText(/manage daily tasks\? Yes/)).toBeVisible();
 });
 
 test("keeps caregiver timelines separate through a spoken correction", async ({
@@ -310,10 +313,15 @@ test("keeps caregiver timelines separate through a spoken correction", async ({
   await reply(page, "No");
   await reply(page, "No");
   await page.getByRole("button", { name: "Doctor handoff card" }).click();
-  await expect(page.getByText("Mother", { exact: true })).toBeVisible();
-  await expect(page.getByText("Reported duration by symptom")).toBeVisible();
+  const handoffCard = page.getByRole("article", {
+    name: "Doctor handoff card",
+  });
+  await expect(handoffCard.getByText("Mother", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(/Cough or cold: 3 days\s+Fever: 1 day/),
+    handoffCard.getByText("Reported duration by symptom"),
+  ).toBeVisible();
+  await expect(
+    handoffCard.getByText(/Cough or cold: 3 days\s+Fever: 1 day/),
   ).toBeVisible();
 });
 
