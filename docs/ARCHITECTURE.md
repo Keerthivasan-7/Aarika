@@ -2,6 +2,8 @@
 
 `apps/web` handles presentation, voice consent, browser preferences and repository selection. React Router exposes home, settings and history. Individual assessments are transient screen state, so identifiers and descriptions stay out of browser URLs.
 
+Settings uses Supabase Auth for Google sign-in and existing password sign-in. The Google redirect returns to `/settings` and exchanges a PKCE code. The session and verifier are scoped to the browser tab. A first sign-in opens private contact setup. Contact details are editable and removable in Settings and use the authenticated Data API with owner-only policies. The app does not send messages or call saved contacts.
+
 `packages/domain` owns extraction, deterministic steps and English handoffs. `packages/rules` contains the phrase vocabulary, warning sign list and rule metadata. `packages/localization` contains the four interfaces and fictional utterances. `packages/voice` handles local synthesis, generation-based cancellation, timeouts, browser recognition and consented Wispr streaming.
 
 `apps/api` handles versioned REST, configuration, authenticated repository calls, centralized error handling and token minting. It serves production Vite output from port 3000. The HTTP contract is JSON and generated from the shared Zod schemas.

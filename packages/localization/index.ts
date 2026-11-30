@@ -21,6 +21,7 @@ function withFallback(partial: PartialCopy): Copy {
     demo: { ...en.demo, ...partial.demo },
     site: { ...en.site, ...partial.site },
     report: { ...en.report, ...partial.report },
+    care: { ...en.care, ...partial.care },
   };
 }
 export const translations = {

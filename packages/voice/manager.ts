@@ -15,6 +15,7 @@ export type Transcript = {
 export type SpeechOptions = {
   locale: string;
   waitForPause?: boolean;
+  shouldFinish?(text: string): boolean;
   onPartial(value: Transcript): void;
   onFinal(value: Transcript): void;
   onError(error: VoiceError): void;

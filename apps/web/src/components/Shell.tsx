@@ -22,8 +22,29 @@ import { SiteFooter, type SitePage } from "./SitePages";
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-icon">
-        <HeartPulse size={21} strokeWidth={2.1} />
+      <span className="brand-emblem" aria-hidden="true">
+        <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+          <defs>
+            <linearGradient id="aarikaLogoGrad" x1="0" y1="0" x2="40" y2="40">
+              <stop offset="0%" stopColor="#0f6e75" />
+              <stop offset="100%" stopColor="#0a5056" />
+            </linearGradient>
+          </defs>
+          <rect width="40" height="40" rx="13" fill="url(#aarikaLogoGrad)" />
+          <path
+            d="M20 30.2s-8.8-5.4-10.7-11.2C8.1 15.2 10.6 11 14.7 11c2.4 0 4.3 1.3 5.3 3.1C21 12.3 22.9 11 25.3 11c4.1 0 6.6 4.2 5.4 8-1.9 5.8-10.7 11.2-10.7 11.2Z"
+            fill="#e4f3ef"
+            fillOpacity="0.22"
+          />
+          <path
+            d="M8.5 20.5h5.2l2.4-5.4 3.4 9.6 2.8-6.4 1.9 2.2h7.3"
+            stroke="#ffffff"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="30.5" cy="10.5" r="3.4" fill="#e07a32" />
+        </svg>
       </span>
       <span>
         Aarika<span className="brand-dot">.</span>
@@ -78,14 +99,17 @@ export function Shell({
         <header className="site-header">
           <div className="header-inner">
             {panel ? (
-              <button
-                className="icon-button"
-                type="button"
-                aria-label={t.back}
-                onClick={onBack}
-              >
-                <ChevronLeft />
-              </button>
+              <div className="header-left">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label={t.back}
+                  onClick={onBack}
+                >
+                  <ChevronLeft />
+                </button>
+                <Brand />
+              </div>
             ) : (
               <a
                 href="#/home"

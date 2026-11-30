@@ -630,7 +630,20 @@ test("reads standard prompts aloud in regional languages via cloud voice or brow
       { language: "ta", prompt: "lang" },
       { language: "ta", prompt: "consent" },
     ]);
+  await page.getByRole("button", { name: "படித்துக் காட்டு" }).click();
+  expect(requested).toHaveLength(2);
   await expect(
     page.getByText("இந்த மொழிக்கு குரல் கிடைக்கவில்லை."),
   ).toHaveCount(0);
+});
+
+test("shows speaking wave animation while listening and keeps Aarika logo in header", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await expect(page.locator(".site-header .brand")).toBeVisible();
+  await expect(page.getByText("Listening…", { exact: true })).toBeVisible();
+  await expect(page.locator(".voice-block.is-listening")).toBeVisible();
+  await expect(page.locator(".mic-ripple")).toHaveCount(2);
+  await expect(page.locator(".waveform-live i")).toHaveCount(7);
 });

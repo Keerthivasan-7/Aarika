@@ -4,6 +4,7 @@ import { usePreferences } from "../hooks/usePreferences";
 import { useCloud } from "../hooks/useCloud";
 import { localHistory } from "../repositories/history";
 import { LanguageChoices } from "./Shell";
+import { AccountContacts } from "./AccountContacts";
 type SettingsProps = {
   copy: Copy;
   preferences: ReturnType<typeof usePreferences>[0];
@@ -64,7 +65,7 @@ export function Settings({
           <input
             type="range"
             min=".65"
-            max="1.20"
+            max="1.50"
             step=".05"
             value={preferences.rate}
             onChange={(event) =>
@@ -116,6 +117,12 @@ export function Settings({
         ) : cloud.session && repository ? (
           <>
             <p className="muted">{cloud.session.user.email}</p>
+            <AccountContacts
+              key={cloud.session.user.id}
+              client={cloud.client}
+              userId={cloud.session.user.id}
+              t={t}
+            />
             <button
               className="secondary"
               disabled={busy}
@@ -164,6 +171,26 @@ export function Settings({
           </>
         ) : (
           <form className="stack" onSubmit={signIn}>
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const { error } = await cloud.client!.auth.signInWithOAuth({
+                    provider: "google",
+                    options: {
+                      redirectTo: new URL("/settings", window.location.origin)
+                        .href,
+                    },
+                  });
+                  if (error) throw error;
+                })
+              }
+            >
+              {t.googleSignIn}
+            </button>
+            {cloud.signInFailed && <p role="alert">{t.googleSignInFailed}</p>}
             <label>
               {t.email}
               <input name="email" type="email" autoComplete="email" required />

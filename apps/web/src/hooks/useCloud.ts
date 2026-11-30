@@ -6,6 +6,7 @@ export function useCloud() {
   const [capabilities, setCapabilities] = useState<Capabilities>();
   const [client, setClient] = useState<SupabaseClient>();
   const [session, setSession] = useState<Session | null>(null);
+  const [signInFailed, setSignInFailed] = useState(false);
   useEffect(() => {
     let active = true;
     let cleanup: (() => void) | undefined;
@@ -16,13 +17,25 @@ export function useCloud() {
         if (!result.supabase) return;
         const { createClient } = await import("@supabase/supabase-js");
         if (!active) return;
+        const callback = new URL(window.location.href);
+        const callbackParameters = [
+          "code",
+          "error",
+          "error_code",
+          "error_description",
+        ];
+        const isCallback =
+          callback.pathname === "/settings" &&
+          callbackParameters.some((key) => callback.searchParams.has(key));
         const instance = createClient(
           result.supabase.url,
           result.supabase.publishableKey,
           {
             auth: {
-              persistSession: false,
-              detectSessionInUrl: false,
+              persistSession: true,
+              storage: window.sessionStorage,
+              flowType: "pkce",
+              detectSessionInUrl: isCallback,
               autoRefreshToken: true,
             },
           },
@@ -36,6 +49,26 @@ export function useCloud() {
           instance.removeAllChannels();
           void instance.auth.stopAutoRefresh();
         };
+        if (isCallback) {
+          const { error } = await instance.auth.initialize();
+          const { data } = await instance.auth.getSession();
+          if (!active) return;
+          setSignInFailed(
+            Boolean(
+              error ||
+              callback.searchParams.has("error") ||
+              callback.searchParams.has("error_code") ||
+              !data.session,
+            ),
+          );
+          for (const key of callbackParameters)
+            callback.searchParams.delete(key);
+          window.history.replaceState(
+            window.history.state,
+            "",
+            callback.pathname + callback.search + callback.hash,
+          );
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -47,6 +80,7 @@ export function useCloud() {
     capabilities,
     client,
     session,
+    signInFailed,
     repository: session ? remoteHistory(session.access_token) : undefined,
   };
 }

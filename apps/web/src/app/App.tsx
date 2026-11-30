@@ -33,7 +33,6 @@ import type {
   RepairStyle,
 } from "../../../../packages/contracts";
 import {
-  ages,
   initial,
   questions,
   supportedSymptoms,
@@ -96,6 +95,7 @@ import {
   type SitePage,
 } from "../components/SitePages";
 import { Handoff } from "../components/Handoff";
+import { CarePage } from "../components/CarePage";
 import { History } from "../components/History";
 import { Settings } from "../components/Settings";
 import { useCloud } from "../hooks/useCloud";
@@ -142,6 +142,8 @@ function parseSiteHash(hash: string): SitePage {
       return "about";
     case "services":
       return "services";
+    case "care":
+      return "care";
     case "features":
       return "features";
     case "contact":
@@ -273,11 +275,14 @@ export function App() {
   const [retryStyle, setRetryStyle] = useState<RepairStyle>("repeat");
   const [patient, setPatient] = useState<Patient>("unknown");
   const [age, setAge] = useState<Age>("unknown");
+  const [ageInput, setAgeInput] = useState("");
   const [confirmed, setConfirmed] = useState<Symptom[]>([]);
   const [card, setCard] = useState<Card>();
   const [past, setPast] = useState<Card>();
   const [reportSaved, setReportSaved] = useState(false);
   const configured = useRef(false);
+  const intakeRef = useRef(intake);
+  intakeRef.current = intake;
   const speechTurn = useRef(0);
   const remotePlayback = useRef<AbortController>();
   const naturalVoiceFailed = useRef(false);
@@ -328,7 +333,7 @@ export function App() {
       .querySelector<HTMLElement>("#main h1")
       ?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-  }, [pathname, panel, state.stage, past]);
+  }, [pathname, panel, sitePage, state.stage, past]);
   const stopSpeech = () => {
     speechTurn.current++;
     remotePlayback.current?.abort();
@@ -380,6 +385,7 @@ export function App() {
     setReportSaved(false);
     setPatient("unknown");
     setAge("unknown");
+    setAgeInput("");
     setConfirmed([]);
     setDraft("");
     setIntake(undefined);
@@ -513,6 +519,15 @@ export function App() {
     void manager.start(consent, {
       locale: locales[language],
       waitForPause: stateRef.current.stage === "capture",
+      shouldFinish: (text) =>
+        Boolean(
+          intakeRef.current &&
+          finishedDescribing(
+            text,
+            intakeRef.current.question === "more" ||
+              intakeRef.current.question === "moreDetail",
+          ),
+        ),
       onPartial: ({ text }) => {
         setDraft(text);
         dispatch({ type: "partial", text: joinIntake(text) });
@@ -1101,83 +1116,113 @@ export function App() {
       {hint && <p className="muted">{hint}</p>}
     </div>
   );
-  const voiceControls = (compact = false) => (
-    <div className={compact ? "voice-block compact" : "voice-block"}>
-      <span className="provider">
-        <i />
-        {voiceLabel}
-      </span>
-      {speaking ? (
-        <button
-          className="mic-button"
-          type="button"
-          aria-label={t.stop}
-          onClick={useManualInput}
+  const voiceControls = (compact = false) => {
+    const listening = voice.status === "listening";
+    const busyVoice =
+      voice.status === "requesting" || voice.status === "processing";
+    return (
+      <div
+        className={
+          compact
+            ? `voice-block compact${listening ? " is-listening" : ""}`
+            : `voice-block${listening ? " is-listening" : ""}`
+        }
+      >
+        <span className="provider">
+          <i />
+          {voiceLabel}
+        </span>
+        <div
+          className={`mic-stage${listening ? " active" : ""}${busyVoice ? " busy" : ""}`}
         >
-          <Square size={24} />
-        </button>
-      ) : idleVoice ? (
-        <button
-          className="mic-button"
-          type="button"
-          aria-label={t.mic}
-          onClick={startVoice}
-        >
-          <Mic size={compact ? 24 : 37} />
-        </button>
-      ) : (
-        <button
-          className="mic-button recording"
-          type="button"
-          aria-label={t.stop}
-          onClick={() => void manager.stop()}
-          disabled={voice.status !== "listening"}
-        >
-          <Square fill="currentColor" size={24} />
-        </button>
-      )}
-      {voice.status === "listening" && voice.waveform && (
-        <div className="waveform" aria-hidden="true">
-          {voice.waveform.map((level, index) => (
-            <i
-              key={index}
-              style={{ height: Math.max(3, Math.min(25, level * 64)) }}
-            />
-          ))}
+          {listening && (
+            <>
+              <span className="mic-ripple ripple-one" aria-hidden="true" />
+              <span className="mic-ripple ripple-two" aria-hidden="true" />
+            </>
+          )}
+          {speaking ? (
+            <button
+              className="mic-button"
+              type="button"
+              aria-label={t.stop}
+              onClick={useManualInput}
+            >
+              <Square size={24} />
+            </button>
+          ) : idleVoice ? (
+            <button
+              className="mic-button"
+              type="button"
+              aria-label={t.mic}
+              onClick={startVoice}
+            >
+              <Mic size={compact ? 24 : 37} />
+            </button>
+          ) : (
+            <button
+              className="mic-button recording"
+              type="button"
+              aria-label={t.stop}
+              onClick={() => void manager.stop()}
+              disabled={!listening}
+            >
+              <Square fill="currentColor" size={24} />
+            </button>
+          )}
         </div>
-      )}
-      <span role="status" className="voice-caption">
-        {speaking
-          ? t.turnSpeaking
-          : voice.status === "listening"
-            ? t.listening
-            : !idleVoice
-              ? t.processing
-              : t.mic}
-      </span>
-      {speaking && voiceTurns && (
-        <button type="button" className="text-button" onClick={listen}>
-          {t.answerNow}
-        </button>
-      )}
-      {!idleVoice && (
-        <button
-          className="text-button"
-          onClick={() => {
-            useManualInput();
-            setDraft("");
-          }}
-        >
-          {t.cancel}
-        </button>
-      )}
-      {voiceTurns && (
-        <button className="text-button" onClick={useManualInput}>
-          {t.tap}
-        </button>
-      )}
-    </div>
-  );
+        {listening && (
+          <div
+            className={voice.waveform ? "waveform" : "waveform waveform-live"}
+            aria-hidden="true"
+          >
+            {(voice.waveform ?? [0.4, 0.75, 0.55, 0.9, 0.6, 0.8, 0.45]).map(
+              (level, index) => (
+                <i
+                  key={index}
+                  style={
+                    voice.waveform
+                      ? { height: Math.max(4, Math.min(28, level * 64)) }
+                      : { animationDelay: `${index * 95}ms` }
+                  }
+                />
+              ),
+            )}
+          </div>
+        )}
+        <span role="status" className="voice-caption">
+          {speaking
+            ? t.turnSpeaking
+            : listening
+              ? t.listening
+              : !idleVoice
+                ? t.processing
+                : t.mic}
+        </span>
+        {speaking && voiceTurns && (
+          <button type="button" className="text-button" onClick={listen}>
+            {t.answerNow}
+          </button>
+        )}
+        {!idleVoice && (
+          <button
+            className="text-button"
+            onClick={() => {
+              useManualInput();
+              setDraft("");
+            }}
+          >
+            {t.cancel}
+          </button>
+        )}
+        {voiceTurns && (
+          <button className="text-button" onClick={useManualInput}>
+            {t.tap}
+          </button>
+        )}
+      </div>
+    );
+  };
   const readButton = (text: string, preset?: GuidePrompt) => (
     <button className="text-button" onClick={() => read(text, preset)}>
       {speaking ? <Square size={16} /> : <Volume2 size={19} />}{" "}
@@ -1333,6 +1378,8 @@ export function App() {
         <AboutPage copy={copy} onStartCheck={() => open("consent")} />
       ) : sitePage === "services" ? (
         <ServicesPage copy={copy} onStartCheck={() => open("consent")} />
+      ) : sitePage === "care" ? (
+        <CarePage key={language} copy={copy} language={language} paused={Boolean(modal)} />
       ) : sitePage === "features" ? (
         <FeaturesPage
           copy={copy}
@@ -1344,6 +1391,7 @@ export function App() {
       ) : (
         <HomePage
           copy={copy}
+          accountLabel={cloud.client ? (cloud.session ? t.cloud : t.signIn) : undefined}
           onStartCheck={() => open("consent")}
           onDemo={() => open("demo")}
         />
@@ -1577,6 +1625,7 @@ export function App() {
                           demo !== "failure"
                         ) {
                           setAge("adult");
+                          setAgeInput("32");
                           if (stateRef.current.patient === "unknown")
                             setPatient("self");
                         }
@@ -1609,29 +1658,72 @@ export function App() {
               </button>
             ))}
           </div>
-          <label className="stack">
-            <strong>{t.age}</strong>
-            <select
-              value={age}
-              onChange={(event) => {
-                const value = event.target.value as Age;
-                setAge(value);
-                if (
-                  value === "infant" &&
-                  state.findings.some(
-                    (f) => f.code === "fever" && f.status !== "negated",
-                  )
-                )
-                  dispatch({ type: "patient", patient, age: value });
-              }}
-            >
-              {ages.map((value) => (
-                <option key={value} value={value}>
-                  {copy.age[value]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="stack">
+            <label className="stack">
+              <strong>{t.age}</strong>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={120}
+                step={1}
+                placeholder={t.agePlaceholder}
+                value={ageInput}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  setAgeInput(raw);
+                  const trimmed = raw.trim();
+                  if (!trimmed) {
+                    setAge("unknown");
+                    return;
+                  }
+                  const years = Number(trimmed);
+                  if (!Number.isFinite(years) || years < 0 || years > 120) {
+                    setAge("unknown");
+                    return;
+                  }
+                  const nextAge: Age =
+                    years < 5
+                      ? years === 0 && age === "infant"
+                        ? "infant"
+                        : "under5"
+                      : years < 18
+                        ? "child"
+                        : years < 60
+                          ? "adult"
+                          : "older";
+                  setAge(nextAge);
+                }}
+              />
+            </label>
+            {ageInput.trim() === "0" && (
+              <label className="consent-card">
+                <input
+                  type="checkbox"
+                  checked={age === "infant"}
+                  onChange={(event) => {
+                    const nextAge: Age = event.target.checked
+                      ? "infant"
+                      : "under5";
+                    setAge(nextAge);
+                    if (
+                      nextAge === "infant" &&
+                      state.findings.some(
+                        (f) => f.code === "fever" && f.status !== "negated",
+                      )
+                    )
+                      dispatch({ type: "patient", patient, age: nextAge });
+                  }}
+                />
+                <span>
+                  <strong>{t.ageUnder3Months}</strong>
+                </span>
+              </label>
+            )}
+            {age !== "unknown" && (
+              <span className="age-group-pill">{copy.age[age]}</span>
+            )}
+          </div>
           <button
             className="primary"
             onClick={() => {

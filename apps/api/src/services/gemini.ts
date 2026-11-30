@@ -47,7 +47,7 @@ export async function chooseRepairStyle(
           thinkingConfig: { thinkingLevel: "MINIMAL" },
         },
       }),
-      signal: AbortSignal.timeout(2300),
+      signal: AbortSignal.timeout(1400),
       redirect: "error",
     },
   );
@@ -65,6 +65,10 @@ export async function chooseRepairStyle(
 }
 
 const promptAudioCache = new Map<string, { audio: Buffer; mimeType: string }>();
+const inflightPromptAudio = new Map<
+  string,
+  Promise<{ audio: Buffer; mimeType: string }>
+>();
 
 export async function synthesizeGeminiPrompt(
   key: string,
@@ -73,66 +77,76 @@ export async function synthesizeGeminiPrompt(
   request: typeof fetch = fetch,
 ) {
   const cacheKey = `${language}:${prompt}`;
-  const cached = request === fetch ? promptAudioCache.get(cacheKey) : undefined;
-  if (cached) return cached;
-  const response = await request(
-    "https://generativelanguage.googleapis.com/v1beta/interactions",
-    {
-      method: "POST",
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "gemini-3.8-flash-tts",
-        input: [
-          {
-            type: "user_input",
-            content: [
-              {
-                type: "text",
-                text: guidePrompt(language, prompt),
-                annotations: [
-                  {
-                    type: "speech_metadata",
-                    style: "calm, warm, soothing, gentle",
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        response_format: { type: "audio" },
-        generation_config: {
-          speech_config: [{ voice: "Sulafat" }],
-        },
-      }),
-      signal: AbortSignal.timeout(6500),
-      redirect: "error",
-    },
-  );
-  if (!response.ok) throw new Error("Prompt speech unavailable");
-  const data = (await response.json()) as {
-    steps?: {
-      content?: { type?: string; mime_type?: string; data?: string }[];
-    }[];
-  };
-  const part = data.steps
-    ?.flatMap((step) => step.content ?? [])
-    .filter((item) => item.type === "audio" && typeof item.data === "string")
-    .at(-1);
-  if (!part?.data) throw new Error("Invalid prompt audio");
-  const mimeType =
-    part.mime_type && part.mime_type.startsWith("audio/")
-      ? part.mime_type
-      : "audio/wav";
-  const audio = Buffer.from(part.data, "base64");
-  if (!audio.length || audio.length > 1_000_000)
-    throw new Error("Invalid prompt audio");
-  const entry = { audio, mimeType };
   if (request === fetch) {
-    if (promptAudioCache.size >= 120) {
-      const oldest = promptAudioCache.keys().next().value;
-      if (oldest) promptAudioCache.delete(oldest);
-    }
-    promptAudioCache.set(cacheKey, entry);
+    const cached = promptAudioCache.get(cacheKey);
+    if (cached) return cached;
+    const inflight = inflightPromptAudio.get(cacheKey);
+    if (inflight) return inflight;
   }
-  return entry;
+  const task = (async () => {
+    const response = await request(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "gemini-3.8-flash-tts",
+          input: [
+            {
+              type: "user_input",
+              content: [
+                {
+                  type: "text",
+                  text: guidePrompt(language, prompt),
+                  annotations: [
+                    {
+                      type: "speech_metadata",
+                      style: "calm, warm, soothing, gentle",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          response_format: { type: "audio" },
+          generation_config: {
+            speech_config: [{ voice: "Sulafat" }],
+          },
+        }),
+        signal: AbortSignal.timeout(6500),
+        redirect: "error",
+      },
+    );
+    if (!response.ok) throw new Error("Prompt speech unavailable");
+    const data = (await response.json()) as {
+      steps?: {
+        content?: { type?: string; mime_type?: string; data?: string }[];
+      }[];
+    };
+    const part = data.steps
+      ?.flatMap((step) => step.content ?? [])
+      .filter((item) => item.type === "audio" && typeof item.data === "string")
+      .at(-1);
+    if (!part?.data) throw new Error("Invalid prompt audio");
+    const mimeType =
+      part.mime_type && part.mime_type.startsWith("audio/")
+        ? part.mime_type
+        : "audio/wav";
+    const audio = Buffer.from(part.data, "base64");
+    if (!audio.length || audio.length > 1_000_000)
+      throw new Error("Invalid prompt audio");
+    const entry = { audio, mimeType };
+    if (request === fetch) {
+      if (promptAudioCache.size >= 140) {
+        const oldest = promptAudioCache.keys().next().value;
+        if (oldest) promptAudioCache.delete(oldest);
+      }
+      promptAudioCache.set(cacheKey, entry);
+    }
+    return entry;
+  })().finally(() => {
+    if (request === fetch) inflightPromptAudio.delete(cacheKey);
+  });
+  if (request === fetch) inflightPromptAudio.set(cacheKey, task);
+  return task;
 }

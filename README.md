@@ -75,6 +75,10 @@ The [acceptance report](PROGRESS.md) records actual results. The interface and d
 
 [Architecture](docs/ARCHITECTURE.md) · [API](docs/API.md) · [Safety](docs/SAFETY.md) · [FastAPI migration](docs/FASTAPI_MIGRATION.md) · [Pitch content](docs/DECK_TEXT.md)
 
+## Google sign-in
+
+Configure the Google OAuth web client in Supabase Auth. In Google Cloud, add the Supabase callback URL shown by the Google provider. In Supabase Auth, set the site URL and allow the exact Aarika redirect URLs, such as `http://localhost:3000/settings` and `https://aarika-two.vercel.app/settings`. Keep the Google client secret in Supabase Auth. Apply the account contacts migration before enabling the feature in a connected deployment. Use Settings to test the first sign-in and contact form. [Supabase Google sign-in setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+
 ## Vercel deployment
 
 Import the repository root as a Vercel project. The checked-in `vercel.json` builds the Vite application, publishes `dist/web`, and routes `/api/v1/*` to the Express function. The same build keeps direct visits to Settings and History and serves the service worker from the root.

@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   languageNames,
   locales,
@@ -23,7 +24,7 @@ import {
 } from "../../../../packages/localization";
 import { Brand } from "./Shell";
 
-export type SitePage = "home" | "about" | "services" | "features" | "contact";
+export type SitePage = "home" | "about" | "services" | "care" | "features" | "contact";
 
 export function WelcomeIllustration() {
   return (
@@ -207,10 +208,12 @@ export function OnboardingLanguage({
 
 export function HomePage({
   copy,
+  accountLabel,
   onStartCheck,
   onDemo,
 }: {
   copy: Copy;
+  accountLabel?: string;
   onStartCheck: () => void;
   onDemo: () => void;
 }) {
@@ -236,12 +239,13 @@ export function HomePage({
               {s.getStarted}
               <ArrowRight size={19} />
             </button>
-            <a className="secondary cta-lg" href="#/about">
-              {s.learnMore}
+            <a className="secondary cta-lg" href="#/care">
+              {copy.care.title}
             </a>
             <button type="button" className="text-button" onClick={onDemo}>
               {t.demo}
             </button>
+            {accountLabel && <Link className="text-button" to="/settings">{accountLabel}</Link>}
           </div>
         </div>
         <div className="hero-art">
@@ -404,6 +408,7 @@ export function ServicesPage({
           {copy.ui.start}
           <ArrowRight size={19} />
         </button>
+        <a className="secondary cta-lg" href="#/care">{copy.care.title}</a>
       </div>
     </div>
   );
@@ -517,6 +522,7 @@ export function SiteFooter({
             <a href="#/home">{t.home}</a>
             <a href="#/about">{s.about}</a>
             <a href="#/services">{s.services}</a>
+            <a href="#/care">{copy.care.title}</a>
             <a href="#/features">{s.features}</a>
             <a href="#/contact">{s.contact}</a>
             <button

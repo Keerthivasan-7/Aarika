@@ -3,14 +3,14 @@ import { z } from "zod";
 import { languageSchema } from "../../../../packages/contracts";
 const schema = z.object({
   language: languageSchema,
-  rate: z.number().min(0.65).max(1.2),
+  rate: z.number().min(0.65).max(1.5),
   large: z.boolean(),
   contrast: z.boolean(),
   reduced: z.boolean(),
 });
 const defaults = {
   language: "en",
-  rate: 0.85,
+  rate: 1.1,
   large: false,
   contrast: false,
   reduced: false,

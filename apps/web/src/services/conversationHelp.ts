@@ -19,7 +19,7 @@ export async function clarificationStyle(
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ interaction }),
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(1500),
       });
       if (response.ok)
         return conversationRepairResponse.parse(await response.json()).style;

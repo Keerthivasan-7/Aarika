@@ -67,10 +67,15 @@ export class BrowserVoice implements SpeechEngine {
       options.onPartial({ text, confidence });
       if (this.current !== rec) return;
       clearTimeout(this.quietTimer);
-      if (finalText && values.every((v) => v.isFinal))
+      if (finalText && values.every((v) => v.isFinal)) {
+        if (options.shouldFinish?.(finalText.text)) {
+          rec.stop();
+          return;
+        }
         this.quietTimer = setTimeout(() => {
           if (this.current === rec) rec.stop();
-        }, 2800);
+        }, 1100);
+      }
     });
     rec.addEventListener("error", (event) => {
       if (this.current !== rec) return;
@@ -109,6 +114,10 @@ export class BrowserVoice implements SpeechEngine {
 }
 let playback = 0;
 let speechDeadline: ReturnType<typeof setTimeout> | undefined;
+
+if (typeof globalThis.speechSynthesis?.getVoices === "function") {
+  globalThis.speechSynthesis.getVoices();
+}
 
 export function stopLocalSpeech() {
   playback++;

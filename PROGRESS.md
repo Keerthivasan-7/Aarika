@@ -125,3 +125,19 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Applied the timeline and six-language migrations to an isolated local Supabase stack. The authenticated test obtained consent and saved, read, and deleted fictional timeline handoffs in every supported language. All 13 ownership and RLS checks passed. No hosted database was modified.
 - Added `docs/PHONE_QA.md` for Android and iPhone sessions and a repeatable scoring sheet. The remaining milestone is a real participant completing the caregiver scenario without coaching. Clinician review and physical-phone speech checks remain open.
 
+
+## Google sign-in and account contact details
+
+- Settings supports Google PKCE sign-in alongside password sign-in. On the first authenticated visit, contact setup asks for a mobile or WhatsApp number, a primary emergency contact, and an optional second contact. The form checks formatting and duplicate numbers and lets the account owner edit or remove saved details.
+- Contacts are separate from consultation history and stored behind owner-only Supabase policies. Settings copy is available in all six interface languages. The account flow does not send calls or messages.
+- Type checking, lint, formatting, OpenAPI verification, the Vercel build, 106 automated tests, 11 mobile browser tests, and 22 isolated Supabase policy assertions passed. The browser test simulated the OAuth provider and exercised the PKCE redirect and contact setup. The real local Supabase API accepted a signed-in contact save, read, edit, and removal. The hosted Google provider, migration and live sign-in still need configuration and verification.
+
+## Voice responsiveness, check-up branding, numeric age, and UI polish
+
+- Redesigned the custom Aarika SVG emblem in [Shell.tsx](file:///C:/Projects/Aarika/apps/web/src/components/Shell.tsx) and displayed the Aarika brand mark next to Back throughout active check-up steps.
+- Added an animated speaking stage (concentric ripple rings and 7-bar animated waveform) in [App.tsx](file:///C:/Projects/Aarika/apps/web/src/app/App.tsx) and [styles.css](file:///C:/Projects/Aarika/apps/web/src/styles.css) for both Wispr audio capture and browser recognition while keeping reduced-motion safeguards intact.
+- Replaced the Age `<select>` dropdown with a direct numeric input (`<input type="number" min={0} max={120}>`) plus an optional `"Under 3 months old"` checkbox when `0` is entered and live age-group feedback across all six languages.
+- Changed default voice playback speed to `1.1` (range up to `1.5`), pre-warmed browser voice lists, shortened speech silence cutoff to `1.1s` with immediate finish on completion phrases, tightened AI repair timeouts (`1.4s`–`1.5s`), and added client-side and server-side prompt audio caching and in-flight deduplication for rapid multilingual replay.
+- Refined the UI across [styles.css](file:///C:/Projects/Aarika/apps/web/src/styles.css) and [index.html](file:///C:/Projects/Aarika/apps/web/index.html) with cohesive elevation tokens, tactile primary/option surfaces, tabular numerals on counters/numbers/metadata, accented transcript cards, focus states, and full Indic script heading line-height adjustments across Tamil, Telugu, Hindi, Malayalam, and Kannada.
+- Verified with `tsc --noEmit`, `eslint`, Prettier format check, OpenAPI drift check, `npm run build:vercel`, 106 Vitest tests, and 32 Playwright mobile/conversation/account/WCAG browser tests (2 optional connected-cloud and screenshot cases skipped).
+- Known gaps: physical-phone voice recognition timing and audio playback responsiveness across all six languages remain to be tested on real devices.

@@ -127,7 +127,9 @@ test("tap-only guest check supports local consent, history and deletion", async 
     .click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Myself", exact: true }).click();
-  await page.getByRole("combobox").selectOption("adult");
+  await expect(page.locator(".site-header .brand")).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Age (in years)" }).fill("32");
+  await expect(page.getByText("18–59 years")).toBeVisible();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   for (let i = 0; i < 4; i++)
@@ -156,7 +158,9 @@ test("displays expandable health assessment report sections and starts a new con
   await demo(page, "Fever and headache");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Myself", exact: true }).click();
-  await page.getByRole("combobox").selectOption("adult");
+  await expect(page.locator(".site-header .brand")).toBeVisible();
+  await page.getByRole("spinbutton", { name: "Age (in years)" }).fill("32");
+  await expect(page.getByText("18–59 years")).toBeVisible();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   for (let i = 0; i < 4; i++)
