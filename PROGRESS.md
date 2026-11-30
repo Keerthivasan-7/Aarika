@@ -66,3 +66,9 @@ The next product milestone is supervised testing on real Android and iOS devices
 - Reproduced the premature transition with a browser test. The first recognized fragment had been treated as the end of symptom intake.
 - Browser recognition now collects finalized fragments through a brief pause. Guided voice intake keeps the accepted description on screen, asks about onset when needed, and invites other symptoms. The user ends intake verbally or with the Done button. Interim fragments still reach emergency checks immediately.
 - The production build, strict checks, 84 automated tests, and 16 mobile browser tests passed. The optional screenshot test was skipped. Voice browser behavior used simulated recordings. A real-phone listening and comprehension study remains open.
+
+## Vercel release
+
+- The Vercel build publishes the Vite app and packages the Express API as a separate Node function. The dedicated API bundle resolves shared TypeScript modules before the function runs. Direct visits to Settings and History resolve to the app shell.
+- Strict type checking, lint, formatting, 84 tests, and the Vercel production build passed locally. The bundled handler returned HTTP 200 for the health endpoint with both the original route and the internal rewrite.
+- The hosted release uses guest mode. Provider credentials and reference assets remain local.

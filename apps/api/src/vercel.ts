@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createApp } from "../apps/api/src/app";
-import { config } from "../apps/api/src/config";
+import { createApp } from "./app";
+import { config } from "./config";
 
 const app = createApp(config(process.env));
 
