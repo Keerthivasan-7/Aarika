@@ -16,7 +16,13 @@ export const patientSchema = z.enum([
   "unknown",
 ]);
 export const answerSchema = z.enum(["yes", "no", "unsure"]);
-const questionSchema = z.enum(["warning", "severe", "worsening", "prolonged"]);
+const questionSchema = z.enum([
+  "warning",
+  "severe",
+  "worsening",
+  "prolonged",
+  "mood_safety",
+]);
 const symptomSchema = z.enum(symptoms);
 export const cardSchema = z.strictObject({
   id: z.uuid(),
@@ -25,7 +31,7 @@ export const cardSchema = z.strictObject({
   patient: patientSchema,
   age: z.enum(ages),
   symptoms: z.array(symptomSchema).max(16),
-  warningSigns: z.array(symptomSchema).max(12),
+  warningSigns: z.array(symptomSchema).max(13),
   duration: z
     .strictObject({
       value: z.number().int().min(0).max(999),

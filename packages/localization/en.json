@@ -1,5 +1,10 @@
 {
   "ui": {
+    "intakeDep": "Did you mean depression? Tell me what you’ve been feeling.",
+    "intakeMoodOnset": "How long have you been feeling this way?",
+    "intakeMoodSafety": "Thank you for telling me. I’ll listen. First, are you thinking about suicide or hurting yourself right now?",
+    "intakeMoodSafetyOther": "Thank you for telling me. Is this person thinking about suicide or hurting themselves right now?",
+    "intakeCouldNotUnderstand": "I’m still having trouble understanding. You can type what you’re feeling, choose an option, or continue for guidance.",
     "intakeOnset": "When did you first notice the symptoms?",
     "intakeMore": "Is there anything else you’ve noticed?",
     "intakeShared": "What you’ve shared",
@@ -113,6 +118,8 @@
     "warningCall": "If someone is very unwell or in immediate danger, get urgent help now."
   },
   "symptom": {
+    "low_mood": "Low mood or depression concern",
+    "self_harm": "Thoughts of suicide or self-harm",
     "fever": "Fever",
     "cough_cold": "Cough or cold",
     "stomach": "Stomach concern",
@@ -148,6 +155,7 @@
     "unknown": "Unknown"
   },
   "question": {
+    "mood_safety": "Is the person having thoughts of suicide or self-harm right now?",
     "warning": "Is any urgent warning sign present?",
     "severe": "Are the symptoms severe?",
     "worsening": "Are the symptoms getting worse?",

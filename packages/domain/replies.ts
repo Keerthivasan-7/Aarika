@@ -92,6 +92,13 @@ export function finishedDescribing(text: string, askedAnythingElse: boolean) {
 const specificReplies: Partial<
   Record<Question, Partial<Record<Answer, string[]>>>
 > = {
+  mood_safety: {
+    no: [
+      "i am not thinking about suicide",
+      "i don't want to hurt myself",
+      "i'm not thinking about hurting myself",
+    ],
+  },
   severe: {
     yes: ["the symptoms are severe", "it is severe", "it's severe"],
     no: ["the symptoms are not severe", "it isn't severe", "it's mild"],

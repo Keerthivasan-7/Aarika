@@ -233,6 +233,81 @@ test("clarifies an unclear reply inside the same conversation without sharing sy
   await reply(page, "I am 32 years old");
   await expect(page.getByText(/I heard Cough or cold/)).toBeVisible();
 });
+test("asks a relevant question after a spoken depression concern", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "dep");
+  await expect(page.getByText(/Did you mean depression/)).toBeVisible();
+  await reply(page, "I think I have depression");
+  await expect(
+    page.getByText(/thinking about suicide or hurting yourself/),
+  ).toBeVisible();
+  await reply(page, "No");
+  await expect(
+    page.getByText(/How long have you been feeling this way/),
+  ).toBeVisible();
+});
+
+test("clarifies unknown speech once using Gemini and offers typed input", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({
+      json: { wispr: false, supabase: null, conversationHelp: true },
+    }),
+  );
+  const requests: unknown[] = [];
+  await page.route("**/api/v1/conversation/repair", (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { style: "one_detail" } });
+  });
+  await openConversation(page);
+  await reply(page, "Something feels different");
+  await expect(page.getByText(/Tell me just one detail/)).toBeVisible();
+  await reply(page, "Something feels different");
+  await expect(page.getByRole("textbox")).toBeVisible();
+  await expect(
+    page.getByText(/still having trouble understanding/),
+  ).toBeVisible();
+  expect(requests).toEqual([{ interaction: "open_reply" }]);
+});
+
+test("does not repeat the depression clarification for the same fragment", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "dep");
+  await expect(page.getByText(/Did you mean depression/)).toBeVisible();
+  await reply(page, "dep");
+  await expect(page.getByRole("textbox")).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        window.aarikaVoiceTest.said.filter((text) =>
+          text.includes("Did you mean depression"),
+        ).length,
+    ),
+  ).toBe(1);
+});
+
+test("gets emergency guidance immediately after a positive mood safety answer", async ({
+  page,
+}) => {
+  await openConversation(page);
+  await reply(page, "I feel depressed");
+  await expect(
+    page.getByText(/thinking about suicide or hurting yourself/),
+  ).toBeVisible();
+  await reply(page, "Yes");
+  await expect(
+    page.getByRole("heading", { name: "Get emergency help now" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Call 108", exact: true }),
+  ).toHaveAttribute("href", "tel:108");
+});
+
 test("intercepts an emergency during a spoken follow-up", async ({ page }) => {
   await openConversation(page);
   await reply(page, "My mother has a cough");

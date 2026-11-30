@@ -72,3 +72,10 @@ The next product milestone is supervised testing on real Android and iOS devices
 - The Vercel build publishes the Vite app and packages the Express API as a separate Node function. The dedicated API bundle resolves shared TypeScript modules before the function runs. Direct visits to Settings and History resolve to the app shell.
 - Strict type checking, lint, formatting, 84 tests, and the Vercel production build passed locally. The bundled handler returned HTTP 200 for the health endpoint with both the original route and the internal rewrite.
 - The hosted release uses guest mode. Provider credentials and reference assets remain local.
+
+## Spoken low-mood concerns and unclear intake
+
+- Reproduced the original “dep” loop with fictional speech in Playwright. A short fragment now gets a specific clarification. A recognized depression or low-mood concern gets an immediate safety question in guided voice mode, and a negative answer continues the conversation with a question about onset.
+- Added a bounded clarification for unsupported intake. Gemini can select the first clarification style from a fixed list. The request contains only a generic interaction category. After another failed reply, the user can type, select symptoms, or continue for conservative guidance.
+- Rule version 1.2.0 adds low-mood and explicit self-harm phrases, a structured safety answer and emergency precedence. The English voice interaction was tested with simulated recognition. Clinical review, regional-language review and physical-phone voice checks remain open.
+- Type checking, lint, formatting, OpenAPI drift verification, 87 automated tests, 20 mobile browser tests and the Vercel production build passed. The optional connected-account and screenshot cases were skipped.

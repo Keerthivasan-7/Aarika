@@ -892,6 +892,8 @@
             "items": {
               "type": "string",
               "enum": [
+                "low_mood",
+                "self_harm",
                 "chest_pain",
                 "breathing",
                 "face_droop",
@@ -913,11 +915,13 @@
             }
           },
           "warningSigns": {
-            "maxItems": 12,
+            "maxItems": 13,
             "type": "array",
             "items": {
               "type": "string",
               "enum": [
+                "low_mood",
+                "self_harm",
                 "chest_pain",
                 "breathing",
                 "face_droop",
@@ -969,7 +973,8 @@
                 "warning",
                 "severe",
                 "worsening",
-                "prolonged"
+                "prolonged",
+                "mood_safety"
               ]
             },
             "additionalProperties": {
@@ -987,6 +992,8 @@
             "items": {
               "type": "string",
               "enum": [
+                "low_mood",
+                "self_harm",
                 "chest_pain",
                 "breathing",
                 "face_droop",
@@ -1131,6 +1138,8 @@
                   "items": {
                     "type": "string",
                     "enum": [
+                      "low_mood",
+                      "self_harm",
                       "chest_pain",
                       "breathing",
                       "face_droop",
@@ -1152,11 +1161,13 @@
                   }
                 },
                 "warningSigns": {
-                  "maxItems": 12,
+                  "maxItems": 13,
                   "type": "array",
                   "items": {
                     "type": "string",
                     "enum": [
+                      "low_mood",
+                      "self_harm",
                       "chest_pain",
                       "breathing",
                       "face_droop",
@@ -1208,7 +1219,8 @@
                       "warning",
                       "severe",
                       "worsening",
-                      "prolonged"
+                      "prolonged",
+                      "mood_safety"
                     ]
                   },
                   "additionalProperties": {
@@ -1226,6 +1238,8 @@
                   "items": {
                     "type": "string",
                     "enum": [
+                      "low_mood",
+                      "self_harm",
                       "chest_pain",
                       "breathing",
                       "face_droop",

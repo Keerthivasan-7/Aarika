@@ -1,6 +1,14 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "negativePhrases": {
+    "self_harm": [
+      "don't want to die",
+      "do not want to die",
+      "don't want to kill myself",
+      "do not want to kill myself",
+      "don't want to end my life",
+      "do not want to end my life"
+    ],
     "headache": ["தலை வலிக்கவில்லை", "सिर नहीं दुख रहा है", "सिर नहीं दुख रहा"]
   },
   "disclaimer": "Illustrative prototype rules. Not clinically validated. Require qualified clinician review before real-world use.",
@@ -16,12 +24,44 @@
     "pregnancy_emergency",
     "infant_fever",
     "snakebite",
-    "poisoning"
+    "poisoning",
+    "self_harm"
   ],
-  "supported": ["fever", "cough_cold", "stomach", "headache", "injury"],
+  "supported": [
+    "fever",
+    "cough_cold",
+    "stomach",
+    "headache",
+    "injury",
+    "low_mood"
+  ],
   "maxQuestions": 5,
   "prolongedDays": 3,
   "phrases": {
+    "low_mood": [
+      "depression",
+      "depressed",
+      "feeling down",
+      "low mood",
+      "மனச்சோர்வு",
+      "డిప్రెషన్",
+      "అవసాదం",
+      "अवसाद",
+      "डिप्रेशन"
+    ],
+    "self_harm": [
+      "kill myself",
+      "want to die",
+      "end my life",
+      "hurt myself on purpose",
+      "thinking about hurting myself",
+      "thoughts of suicide",
+      "i am suicidal",
+      "i'm suicidal",
+      "தற்கொலை எண்ணம்",
+      "ఆత్మహత్య చేసుకోవాలని",
+      "आत्महत्या करने का मन"
+    ],
     "chest_pain": [
       "chest pain",
       "chest heaviness",

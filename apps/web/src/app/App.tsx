@@ -167,7 +167,7 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [intake, setIntake] = useState<{
     text: string;
-    question: "onset" | "more" | "clarify";
+    question: "onset" | "more" | "clarify" | "dep" | "moodSafety" | "moodOnset";
     turn: number;
   }>();
   const [consent, setConsent] = useState(false);
@@ -385,6 +385,19 @@ export function App() {
     setVoiceMessage("");
     dispatch({ type: "describe", text });
   }
+  function answerMoodSafety(value: Answer) {
+    if (intake?.question !== "moodSafety") return;
+    if (draft.trim()) dispatch({ type: "partial", text: joinIntake(draft) });
+    if (stateRef.current.outcome === "EMERGENCY") return;
+    stopSpeech();
+    void manager.cancel();
+    setDraft("");
+    dispatch({ type: "mood_safety", text: intake.text, value });
+    if (stateRef.current.stage === "capture") {
+      setIntake({ ...intake, question: "moodOnset", turn: intake.turn + 1 });
+      setVoiceMessage("");
+    }
+  }
   function acceptReply(text: string) {
     dispatch({ type: "partial", text: joinIntake(text) });
     const current = stateRef.current;
@@ -395,22 +408,61 @@ export function App() {
       setRetryPrompt(0);
     };
     if (current.stage === "capture") {
+      const replyAnswer = plainAnswer(text);
+      if (intake?.question === "moodSafety") {
+        const safetyAnswer = questionAnswer("mood_safety", text);
+        if (safetyAnswer) answerMoodSafety(safetyAnswer);
+        else {
+          stopSpeech();
+          void manager.cancel();
+          setVoiceTurns(false);
+          setVoiceMessage(t.intakeCouldNotUnderstand);
+        }
+        return;
+      }
       if (intake && finishedDescribing(text, intake.question === "more")) {
         finishIntake();
         return;
       }
-      const replyAnswer = plainAnswer(text);
       const combined = intake && replyAnswer ? intake.text : joinIntake(text);
       const report = extract(combined);
+      const mood = report.findings.some(
+        (f) => f.code === "low_mood" && f.status !== "negated",
+      );
       clearText();
+      const turn = (intake?.turn ?? 0) + 1;
+      if (mood && !current.answers.mood_safety) {
+        setIntake({ text: combined, question: "moodSafety", turn });
+        return;
+      }
+      if (!mood && !report.findings.some((f) => f.status === "reported")) {
+        if (/^dep[.!?\s]*$/i.test(text) && intake?.question !== "dep") {
+          setIntake({ text: combined, question: "dep", turn });
+        } else if (
+          intake?.question === "dep" ||
+          intake?.question === "clarify"
+        ) {
+          setVoiceTurns(false);
+          setInput(true);
+          setDraft(text);
+          setVoiceMessage(t.intakeCouldNotUnderstand);
+        } else {
+          const generation = speechTurn.current;
+          void clarificationStyle(
+            "open_reply",
+            Boolean(cloud.capabilities?.conversationHelp),
+          ).then((style) => {
+            if (generation !== speechTurn.current) return;
+            setRetryStyle(style);
+            setIntake({ text: combined, question: "clarify", turn });
+          });
+        }
+        return;
+      }
       setIntake({
         text: combined,
-        question: !report.findings.some((f) => f.status === "reported")
-          ? "clarify"
-          : !intake && !report.duration
-            ? "onset"
-            : "more",
-        turn: (intake?.turn ?? 0) + 1,
+        question: !intake && !report.duration ? "onset" : "more",
+        turn,
       });
       return;
     }
@@ -516,14 +568,32 @@ export function App() {
     standardCue = patient === "unknown" ? "patient" : "age";
   if (state.stage === "confirmation" && !spokenSymptoms)
     standardCue = "correct";
-  if (state.stage === "followup") standardCue = question;
+  if (state.stage === "followup" && question !== "mood_safety")
+    standardCue = question;
   let turnPrompt = standardCue ? guidePrompt(language, standardCue) : "";
-  const intakeQuestion =
-    intake?.question === "onset"
-      ? t.intakeOnset
-      : intake?.question === "clarify"
-        ? t.turnOneDetail
-        : t.intakeMore;
+  if (state.stage === "followup" && question === "mood_safety")
+    turnPrompt = copy.question.mood_safety;
+  const repairPrompt =
+    retryStyle === "one_detail"
+      ? t.turnOneDetail
+      : retryStyle === "use_choices"
+        ? t.turnUseChoices
+        : t.turnRetry;
+  const reportedPatient = intake ? extract(intake.text).patient : "unknown";
+  const intakeQuestion = {
+    onset: t.intakeOnset,
+    more: t.intakeMore,
+    clarify: repairPrompt,
+    dep: t.intakeDep,
+    moodSafety:
+      reportedPatient === "self" || reportedPatient === "unknown"
+        ? t.intakeMoodSafety
+        : t.intakeMoodSafetyOther,
+    moodOnset:
+      reportedPatient === "self" || reportedPatient === "unknown"
+        ? t.intakeMoodOnset
+        : t.intakeOnset,
+  }[intake?.question ?? "more"];
   const intakeTurn = state.stage === "capture" ? intake?.turn : undefined;
   if (intakeTurn) turnPrompt = intakeQuestion;
   if (followupContext) turnPrompt = followupContext + " " + turnPrompt;
@@ -539,12 +609,6 @@ export function App() {
     !followupContext
       ? standardCue
       : undefined;
-  const repairPrompt =
-    retryStyle === "one_detail"
-      ? t.turnOneDetail
-      : retryStyle === "use_choices"
-        ? t.turnUseChoices
-        : t.turnRetry;
   useEffect(() => {
     listenLatest.current = listen;
   });
@@ -999,7 +1063,20 @@ export function App() {
               <p>{intake.text}</p>
             </div>
           )}
-          {intake && !input && (
+          {intake?.question === "moodSafety" && (
+            <div className="stack">
+              {(["yes", "no", "unsure"] as const).map((value) => (
+                <button
+                  key={value}
+                  className="secondary"
+                  onClick={() => answerMoodSafety(value)}
+                >
+                  {t[value]}
+                </button>
+              ))}
+            </div>
+          )}
+          {intake && intake.question !== "moodSafety" && !input && (
             <div className="stack">
               <p className="muted">{t.intakeFinishHint}</p>
               <button className="secondary" onClick={() => finishIntake(draft)}>
@@ -1064,6 +1141,10 @@ export function App() {
                       (!intake && !draft.trim() && !state.findings.length)
                     }
                     onClick={() => {
+                      if (intake?.question === "moodSafety") {
+                        if (draft.trim()) acceptReply(draft);
+                        return;
+                      }
                       if (intake) finishIntake(draft);
                       else if (draft.trim()) {
                         dispatch({ type: "describe", text: draft });

@@ -27,7 +27,12 @@ export const outcomes = [
 ] as const;
 export type Outcome = (typeof outcomes)[number];
 export type Answer = "yes" | "no" | "unsure";
-export type Question = "warning" | "severe" | "worsening" | "prolonged";
+export type Question =
+  | "warning"
+  | "severe"
+  | "worsening"
+  | "prolonged"
+  | "mood_safety";
 export const baseQuestions: Question[] = [
   "warning",
   "severe",
@@ -72,6 +77,7 @@ export type Event =
   | { type: "patient"; patient: Patient; age: Age }
   | { type: "confirm"; codes: Symptom[] }
   | { type: "answer"; value: Answer }
+  | { type: "mood_safety"; value: Answer; text: string }
   | { type: "edit" }
   | { type: "handoff" }
   | { type: "back" };
@@ -98,9 +104,12 @@ function safety(state: Consultation) {
     : state;
 }
 export function questions(state: Consultation): Question[] {
-  return state.duration
+  const routine = state.duration
     ? baseQuestions.filter((q) => q !== "prolonged")
     : baseQuestions;
+  return state.confirmed.includes("low_mood") && !state.answers.mood_safety
+    ? ["mood_safety", ...routine]
+    : routine;
 }
 export function decide(state: Consultation): Outcome {
   if (
@@ -215,11 +224,46 @@ export function transition(state: Consultation, event: Event): Consultation {
       stage: "patient",
       unsupported: !report.findings.some((f) => f.status !== "negated"),
       confirmed: [],
-      answers: {},
+      answers:
+        state.answers.mood_safety && state.patient === result.patient
+          ? { mood_safety: state.answers.mood_safety }
+          : {},
       questionIndex: 0,
     };
   }
   switch (event.type) {
+    case "mood_safety": {
+      if (state.stage !== "capture") return state;
+      const reported = transition(state, {
+        type: "describe",
+        text: event.text,
+      });
+      if (
+        reported.outcome === "EMERGENCY" ||
+        !reported.findings.some(
+          (finding) =>
+            finding.code === "low_mood" && finding.status !== "negated",
+        )
+      )
+        return reported;
+      const answers = { ...reported.answers, mood_safety: event.value };
+      if (event.value === "yes")
+        return {
+          ...reported,
+          answers,
+          stage: "outcome",
+          outcome: "EMERGENCY",
+          warnings: ["self_harm"],
+        };
+      if (event.value === "unsure")
+        return {
+          ...reported,
+          answers,
+          stage: "outcome",
+          outcome: "DOCTOR_TODAY",
+        };
+      return { ...reported, answers, stage: "capture" };
+    }
     case "pick": {
       if (state.stage !== "capture") return state;
       const previous = state.findings.find((f) => f.code === event.code);
@@ -239,6 +283,11 @@ export function transition(state: Consultation, event: Event): Consultation {
             patient: event.patient,
             age: event.age,
             stage: "confirmation",
+            answers:
+              event.patient === state.patient ||
+              (state.patient === "unknown" && event.patient === "self")
+                ? state.answers
+                : {},
           })
         : state;
     case "confirm":
@@ -255,7 +304,10 @@ export function transition(state: Consultation, event: Event): Consultation {
               ),
             ],
             questionIndex: 0,
-            answers: {},
+            answers:
+              event.codes.includes("low_mood") && state.answers.mood_safety
+                ? { mood_safety: state.answers.mood_safety }
+                : {},
           }
         : state;
     case "answer": {
@@ -272,6 +324,18 @@ export function transition(state: Consultation, event: Event): Consultation {
         return { ...next, stage: "outcome", outcome: "EMERGENCY" };
       if (question === "warning" && event.value === "unsure")
         return { ...next, stage: "outcome", outcome: "DOCTOR_TODAY" };
+      if (question === "mood_safety") {
+        if (event.value === "yes")
+          return {
+            ...next,
+            stage: "outcome",
+            outcome: "EMERGENCY",
+            warnings: ["self_harm"],
+          };
+        if (event.value === "unsure")
+          return { ...next, stage: "outcome", outcome: "DOCTOR_TODAY" };
+        return { ...next, questionIndex: state.questionIndex };
+      }
       return next.questionIndex === list.length
         ? { ...next, stage: "outcome", outcome: decide(next) }
         : next;

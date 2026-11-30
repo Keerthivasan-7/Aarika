@@ -47,6 +47,37 @@ function assess(
   return state;
 }
 describe("versioned navigation", () => {
+  it("checks safety for a confirmed low-mood concern before routine questions", () => {
+    const pending = assess("I feel depressed for one week", "adult", []);
+    expect(questions(pending)[0]).toBe("mood_safety");
+    const continued = transition(pending, { type: "answer", value: "no" });
+    expect(questions(continued)[continued.questionIndex]).toBe("warning");
+    expect(assess("I feel depressed for one week").outcome).toBe(
+      "DOCTOR_FEW_DAYS",
+    );
+    expect(assess("I feel depressed", "adult", ["unsure"]).outcome).toBe(
+      "DOCTOR_TODAY",
+    );
+  });
+  it("runs self-harm phrase checks on interim speech without treating depression alone as an emergency", () => {
+    const pending = transition(initial(), {
+      type: "partial",
+      text: "I feel depressed",
+    });
+    expect(pending.outcome).toBeUndefined();
+    const emergency = transition(pending, {
+      type: "partial",
+      text: "I feel depressed. I want to die",
+    });
+    expect(emergency.outcome).toBe("EMERGENCY");
+    expect(emergency.warnings).toContain("self_harm");
+    const negated = transition(initial(), {
+      type: "partial",
+      text: "I don't want to die",
+    });
+    expect(negated.outcome).toBeUndefined();
+  });
+
   it.each(warningSigns)("emergency %s takes precedence", (code) => {
     const state = transition(initial(), { type: "pick", code });
     expect(state.outcome).toBe("EMERGENCY");
