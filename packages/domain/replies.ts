@@ -1,0 +1,168 @@
+import { ages, type Age, type Answer, type Question } from "./conversation";
+import { extract, normalize } from "./extraction";
+
+const responses: Record<Answer, readonly string[]> = {
+  yes: [
+    "yes",
+    "yes that is right",
+    "yes that's right",
+    "correct",
+    "yeah",
+    "haan",
+    "han",
+    "हाँ",
+    "हां",
+    "जी हाँ",
+    "ஆம்",
+    "ஆமாம்",
+    "சரி",
+    "ama",
+    "aama",
+    "అవును",
+    "అవునండి",
+    "avunu",
+  ],
+  no: [
+    "no",
+    "no it is not",
+    "no it isn't",
+    "no it hasn't",
+    "not at all",
+    "nope",
+    "nahi",
+    "नहीं",
+    "नही",
+    "இல்லை",
+    "illa",
+    "కాదు",
+    "లేదు",
+    "ledhu",
+    "kaadu",
+  ],
+  unsure: [
+    "unsure",
+    "not sure",
+    "i don't know",
+    "i do not know",
+    "maybe",
+    "पता नहीं",
+    "मालूम नहीं",
+    "தெரியவில்லை",
+    "theriyala",
+    "తెలియదు",
+    "teliyadu",
+  ],
+};
+const phrase = (text: string) =>
+  normalize(text)
+    .replace(/[,.!?;।]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+export function plainAnswer(text: string): Answer | undefined {
+  const value = phrase(text);
+  return (Object.entries(responses) as [Answer, readonly string[]][]).find(
+    ([, phrases]) => phrases.includes(value),
+  )?.[0];
+}
+const finishedDescriptions = new Set([
+  "that's all",
+  "no that's all",
+  "that is all",
+  "that's everything",
+  "i'm done",
+  "i am done",
+  "done",
+  "nothing else",
+  "no nothing else",
+  "अभी इतना ही",
+  "बस इतना ही",
+  "और कुछ नहीं",
+  "இவ்வளவுதான்",
+  "வேறு எதுவும் இல்லை",
+  "ఇంతే",
+  "ఇంకేమీ లేదు",
+]);
+export function finishedDescribing(text: string, askedAnythingElse: boolean) {
+  const value = phrase(text);
+  return (
+    finishedDescriptions.has(value) ||
+    (askedAnythingElse && plainAnswer(text) === "no")
+  );
+}
+const specificReplies: Partial<
+  Record<Question, Partial<Record<Answer, string[]>>>
+> = {
+  severe: {
+    yes: ["the symptoms are severe", "it is severe", "it's severe"],
+    no: ["the symptoms are not severe", "it isn't severe", "it's mild"],
+  },
+  worsening: {
+    yes: [
+      "it's getting worse",
+      "it is getting worse",
+      "the symptoms are getting worse",
+      "மோசமாகிறது",
+      "లక్షణాలు తీవ్రమవుతున్నాయి",
+      "लक्षण बढ़ रहे हैं",
+    ],
+    no: [
+      "it's not getting worse",
+      "it is not getting worse",
+      "it's the same",
+      "the symptoms are the same",
+      "மோசமாகவில்லை",
+      "లక్షణాలు పెరగలేదు",
+      "लक्षण नहीं बढ़ रहे हैं",
+    ],
+  },
+  prolonged: {
+    no: [
+      "it started today",
+      "it started this morning",
+      "it started yesterday",
+      "இன்று தொடங்கியது",
+      "ఈ రోజు మొదలైంది",
+      "आज शुरू हुआ",
+    ],
+  },
+};
+export function questionAnswer(
+  question: Question,
+  text: string,
+): Answer | undefined {
+  const value = phrase(text);
+  return (
+    plainAnswer(text) ??
+    (
+      Object.entries(specificReplies[question] ?? {}) as [Answer, string[]][]
+    ).find(([, phrases]) => phrases.includes(value))?.[0]
+  );
+}
+const self =
+  /^(?:me|for me|myself|for myself|எனக்கு|நాకు|मेरे लिए)(?:[,.! ]|$)/u;
+const yearWords =
+  /(?:^|[^\p{N}])(\d{1,3})\s*(?:-?\s*years?\s*old|\s*வயது|\s*ఏళ్లు|\s*साल)/u;
+export function patientReply(text: string, labels: Record<Age, string>) {
+  const value = normalize(text).replace(/[.!?।]$/u, "");
+  const report = extract(value);
+  const match =
+    value.match(yearWords) ??
+    value.match(/^(?:i am |i'm |she is |he is )?(\d{1,3})$/u);
+  const years = match ? Number(match[1]) : undefined;
+  const age =
+    report.reportedAge ??
+    ages.find((code) => normalize(labels[code]) === value) ??
+    (years === undefined || years < 1 || years > 120
+      ? undefined
+      : years < 5
+        ? "under5"
+        : years < 18
+          ? "child"
+          : years < 60
+            ? "adult"
+            : "older");
+  return {
+    patient: self.test(value) ? ("self" as const) : report.patient,
+    age,
+  };
+}

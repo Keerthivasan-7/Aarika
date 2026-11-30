@@ -1,0 +1,1 @@
+-- Aarika has no default user accounts or health records. Integration tests create synthetic fixtures inside a transaction.

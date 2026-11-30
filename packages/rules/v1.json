@@ -1,0 +1,214 @@
+{
+  "version": "1.1.0",
+  "negativePhrases": {
+    "headache": ["தலை வலிக்கவில்லை", "सिर नहीं दुख रहा है", "सिर नहीं दुख रहा"]
+  },
+  "disclaimer": "Illustrative prototype rules. Not clinically validated. Require qualified clinician review before real-world use.",
+  "emergency": [
+    "chest_pain",
+    "breathing",
+    "face_droop",
+    "slurred_speech",
+    "one_sided_weakness",
+    "bleeding",
+    "seizure",
+    "unconscious",
+    "pregnancy_emergency",
+    "infant_fever",
+    "snakebite",
+    "poisoning"
+  ],
+  "supported": ["fever", "cough_cold", "stomach", "headache", "injury"],
+  "maxQuestions": 5,
+  "prolongedDays": 3,
+  "phrases": {
+    "chest_pain": [
+      "chest pain",
+      "chest heaviness",
+      "chest feels heavy",
+      "chest heavy",
+      "nenju vali",
+      "nenju barama",
+      "seene mein dard",
+      "seene me dard",
+      "நெஞ்சு வலி",
+      "நெஞ்சு கனமாக",
+      "மார்பு வலி",
+      "ఛాతీ నొప్పి",
+      "ఛాతీ బరువుగా",
+      "chaati noppi",
+      "सीने में दर्द",
+      "सीना भारी"
+    ],
+    "breathing": [
+      "severe trouble breathing",
+      "can't breathe",
+      "cannot breathe",
+      "severe shortness of breath",
+      "struggling to breathe",
+      "saans nahi aa rahi",
+      "सांस नहीं आ रही",
+      "साँस नहीं आ रही",
+      "மூச்சு விட முடியவில்லை",
+      "ఊపిరి ఆడటం లేదు",
+      "saans lene mein bahut dikkat"
+    ],
+    "face_droop": [
+      "face drooping",
+      "face droop",
+      "face is drooping",
+      "चेहरा टेढ़ा",
+      "முகம் ஒரு பக்கம் சாய்ந்தது",
+      "ముఖం ఒక వైపు వాలింది"
+    ],
+    "slurred_speech": [
+      "slurred speech",
+      "slurring words",
+      "बोली लड़खड़ा रही",
+      "பேச்சு குழறுகிறது",
+      "మాట తడబడుతోంది"
+    ],
+    "one_sided_weakness": [
+      "one-sided weakness",
+      "one sided weakness",
+      "one arm is weak",
+      "weakness on one side",
+      "एक तरफ कमजोरी",
+      "ஒரு பக்கம் பலவீனம்",
+      "ఒక వైపు బలహీనత"
+    ],
+    "bleeding": [
+      "uncontrolled bleeding",
+      "severe bleeding",
+      "bleeding will not stop",
+      "खून नहीं रुक रहा",
+      "இரத்தம் நிற்கவில்லை",
+      "రక్తస్రావం ఆగడం లేదు"
+    ],
+    "seizure": [
+      "seizures",
+      "seizure",
+      "convulsions",
+      "दौरा",
+      "வலிப்பு",
+      "మూర్ఛలు"
+    ],
+    "unconscious": [
+      "unconscious",
+      "unresponsive",
+      "won't wake up",
+      "बेहोश",
+      "மயக்கத்தில்",
+      "స్పృహ లేదు"
+    ],
+    "pregnancy_emergency": [
+      "severe pain during pregnancy",
+      "pregnant and bleeding",
+      "pregnancy bleeding",
+      "गर्भावस्था में रक्तस्राव",
+      "கர்ப்பத்தில் இரத்தப்போக்கு",
+      "గర్భధారణలో రక్తస్రావం"
+    ],
+    "infant_fever": [
+      "infant fever",
+      "newborn fever",
+      "newborn has a fever",
+      "नवजात को बुखार",
+      "பிறந்த குழந்தைக்கு காய்ச்சல்",
+      "నవజాత శిశువుకు జ్వరం"
+    ],
+    "snakebite": [
+      "snakebite",
+      "snake bite",
+      "snake bit",
+      "साँप ने काटा",
+      "सांप ने काटा",
+      "பாம்பு கடி",
+      "పాము కాటు"
+    ],
+    "poisoning": [
+      "suspected poisoning",
+      "swallowed poison",
+      "poisoning",
+      "ज़हर खाया",
+      "जहर खाया",
+      "விஷம் குடித்த",
+      "విషం తాగారు"
+    ],
+    "fever": [
+      "fever",
+      "temperature",
+      "bukhar",
+      "bukaan",
+      "kaichal",
+      "kaichchal",
+      "jwaram",
+      "बुखार",
+      "காய்ச்சல்",
+      "జ్వరం"
+    ],
+    "cough_cold": [
+      "cough",
+      "coughing",
+      "cold",
+      "runny nose",
+      "blocked nose",
+      "khansi",
+      "salippu",
+      "daggu",
+      "खांसी",
+      "खाँसी",
+      "बहती नाक",
+      "சளி",
+      "இருமல்",
+      "இருமிக் கொண்டிருக்கிறேன்",
+      "దగ్గు",
+      "జలుబు"
+    ],
+    "stomach": [
+      "stomach pain",
+      "abdominal pain",
+      "stomach ache",
+      "vomiting",
+      "diarrhea",
+      "pet dard",
+      "vayiru vali",
+      "kadupu noppi",
+      "पेट में दर्द",
+      "उल्टी",
+      "வயிற்று வலி",
+      "வாந்தி",
+      "కడుపు నొప్పి",
+      "వాంతులు"
+    ],
+    "headache": [
+      "headache",
+      "head pain",
+      "sir dard",
+      "thalai vali",
+      "talanoppi",
+      "सिर दर्द",
+      "सिर में दर्द",
+      "தலைவலி",
+      "தலை வலி",
+      "తలనొప్పి",
+      "తల నొప్పి"
+    ],
+    "injury": [
+      "injury",
+      "fall",
+      "fell",
+      "hit my head",
+      "hurt my arm",
+      "gir gaya",
+      "vizhundhen",
+      "paddanu",
+      "चोट",
+      "गिर गया",
+      "காயம்",
+      "விழுந்தேன்",
+      "గాయం",
+      "పడిపోయాను"
+    ]
+  }
+}

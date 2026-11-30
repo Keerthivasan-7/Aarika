@@ -1,0 +1,30 @@
+{
+  "en": {
+    "emergency": "Amma’s chest feels heavy and she’s sweating.",
+    "fever": "I have fever and headache for two days.",
+    "cold": "I have a runny nose for one day.",
+    "failure": "I have … [unclear]",
+    "mixed": "Amma has kaichal and headache for two days."
+  },
+  "ta": {
+    "emergency": "அம்மாவுக்கு நெஞ்சு கனமாக உள்ளது.",
+    "fever": "காய்ச்சல் மற்றும் தலைவலி இரண்டு நாட்கள்.",
+    "cold": "ஒரு நாள் சளி உள்ளது.",
+    "failure": "எனக்கு … [தெளிவில்லை]",
+    "mixed": "Amma has kaichal and headache for 2 naal."
+  },
+  "te": {
+    "emergency": "అమ్మ ఛాతీ బరువుగా ఉంది.",
+    "fever": "రెండు రోజులు జ్వరం, తలనొప్పి.",
+    "cold": "ఒక రోజు జలుబు ఉంది.",
+    "failure": "నాకు … [అస్పష్టం]",
+    "mixed": "Amma ki jwaram and headache rendu rojulu."
+  },
+  "hi": {
+    "emergency": "माँ का सीना भारी है।",
+    "fever": "दो दिन से बुखार और सिर दर्द है।",
+    "cold": "एक दिन से बहती नाक है।",
+    "failure": "मुझे … [अस्पष्ट]",
+    "mixed": "Mummy ko bukhar aur headache hai for do din."
+  }
+}

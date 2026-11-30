@@ -1,0 +1,12 @@
+.env
+.env.*
+.vercel
+.git
+node_modules
+dist
+coverage
+playwright-report
+test-results
+References
+Aarika.md
+supabase/.temp

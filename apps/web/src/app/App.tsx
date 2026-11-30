@@ -1,0 +1,1360 @@
+import {
+  ArrowRight,
+  AudioLines,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  ClipboardPlus,
+  Hand,
+  HeartPulse,
+  Keyboard,
+  LockKeyhole,
+  Mic,
+  Phone,
+  Play,
+  ShieldCheck,
+  Square,
+  TriangleAlert,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { answerSchema } from "../../../../packages/contracts";
+import type {
+  Card,
+  RepairInteraction,
+  RepairStyle,
+} from "../../../../packages/contracts";
+import {
+  ages,
+  initial,
+  questions,
+  supportedSymptoms,
+  transition,
+  warningSigns,
+  type Age,
+  type Answer,
+  type Event,
+} from "../../../../packages/domain/conversation";
+import type { Patient, Symptom } from "../../../../packages/domain/extraction";
+import { buildCard } from "../../../../packages/domain/handoff";
+import {
+  patientReply,
+  plainAnswer,
+  questionAnswer,
+  finishedDescribing,
+} from "../../../../packages/domain/replies";
+import { extract } from "../../../../packages/domain/extraction";
+import {
+  languageNames,
+  locales,
+  translations,
+  type Copy,
+  type Language,
+} from "../../../../packages/localization";
+import demos from "../../../../packages/localization/demo.json";
+import {
+  BrowserVoice,
+  speak,
+  stopLocalSpeech,
+} from "../../../../packages/voice/browser";
+import {
+  VoiceManager,
+  type VoiceSnapshot,
+} from "../../../../packages/voice/manager";
+import {
+  playGuidePrompt,
+  playRecordedIntro,
+} from "../../../../packages/voice/natural";
+import {
+  guidePrompt,
+  type GuidePrompt,
+} from "../../../../packages/voice/prompts";
+import { WisprVoice } from "../../../../packages/voice/wispr";
+import { Shell, LanguageChoices, Mascot } from "../components/Shell";
+import { Handoff } from "../components/Handoff";
+import { History } from "../components/History";
+import { Settings } from "../components/Settings";
+import { useCloud } from "../hooks/useCloud";
+import { usePreferences } from "../hooks/usePreferences";
+import { localHistory } from "../repositories/history";
+import { clarificationStyle } from "../services/conversationHelp";
+
+type Panel = "home" | "consent" | "check" | "demo";
+type Modal = "language" | "emergency" | undefined;
+type Demo = keyof typeof demos.en;
+const demoOrder: Demo[] = ["emergency", "fever", "cold", "failure", "mixed"];
+const patientOptions: Patient[] = [
+  "self",
+  "mother",
+  "father",
+  "child",
+  "other",
+];
+const answerOptions = answerSchema.options;
+const stepFor = {
+  capture: 0,
+  patient: 1,
+  confirmation: 2,
+  followup: 3,
+  outcome: 4,
+  handoff: 4,
+};
+function Dialog({
+  title,
+  close,
+  label,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  label: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <div className="dialog-content stack">
+        <header>
+          <h2 id="dialog-title">{title}</h2>
+          <button className="icon-button" aria-label={label} onClick={close}>
+            <X size={20} />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+function Calls({ t }: { t: Copy["ui"] }) {
+  return (
+    <div className="stack">
+      <a className="primary danger-button" href="tel:108">
+        <Phone size={20} />
+        {t.call}
+      </a>
+      <a className="text-button" href="tel:112">
+        {t.alsoCall}
+      </a>
+    </div>
+  );
+}
+export function App() {
+  const [preferences, setPreferences] = usePreferences();
+  const language = preferences.language;
+  const copy = translations[language],
+    t = copy.ui;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const cloud = useCloud();
+  const [panel, setPanel] = useState<Panel>("home");
+  const [modal, setModal] = useState<Modal>();
+  const [state, setState] = useState(initial);
+  const stateRef = useRef(state);
+  const [draft, setDraft] = useState("");
+  const [intake, setIntake] = useState<{
+    text: string;
+    question: "onset" | "more" | "clarify";
+    turn: number;
+  }>();
+  const [consent, setConsent] = useState(false);
+  const [input, setInput] = useState(false);
+  const [demo, setDemo] = useState<Demo>();
+  const [demoFailure, setDemoFailure] = useState(0);
+  const [voice, setVoice] = useState<VoiceSnapshot>({ status: "idle" });
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceTurns, setVoiceTurns] = useState(false);
+  const [naturalPrompts, setNaturalPrompts] = useState(true);
+  const [retryPrompt, setRetryPrompt] = useState(0);
+  const [retryStyle, setRetryStyle] = useState<RepairStyle>("repeat");
+  const [patient, setPatient] = useState<Patient>("unknown");
+  const [age, setAge] = useState<Age>("unknown");
+  const [confirmed, setConfirmed] = useState<Symptom[]>([]);
+  const [card, setCard] = useState<Card>();
+  const [past, setPast] = useState<Card>();
+  const configured = useRef(false);
+  const speechTurn = useRef(0);
+  const remotePlayback = useRef<AbortController>();
+  const naturalVoiceFailed = useRef(false);
+  const listenLatest = useRef<() => void>(() => undefined);
+  const firstFocus = useRef(true);
+  const manager = useMemo(
+    () =>
+      new VoiceManager(
+        [new WisprVoice(() => configured.current), new BrowserVoice()],
+        setVoice,
+      ),
+    [],
+  );
+  const idleVoice = !["requesting", "listening", "processing"].includes(
+    voice.status,
+  );
+  const activePanel = pathname === "/" && panel !== "home";
+  const setConsult = (value: ReturnType<typeof initial>) => {
+    stateRef.current = value;
+    setState(value);
+  };
+  useEffect(() => {
+    configured.current = Boolean(cloud.capabilities?.wispr);
+  }, [cloud.capabilities]);
+  useEffect(
+    () => () => {
+      manager.dispose();
+      stopLocalSpeech();
+    },
+    [manager],
+  );
+  useEffect(() => {
+    if (firstFocus.current) {
+      firstFocus.current = false;
+      return;
+    }
+    document
+      .querySelector<HTMLElement>("#main h1")
+      ?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [pathname, panel, state.stage, past]);
+  const stopSpeech = () => {
+    speechTurn.current++;
+    remotePlayback.current?.abort();
+    stopLocalSpeech();
+    setSpeaking(false);
+  };
+  function dispatch(event: Event) {
+    const before = stateRef.current;
+    const after = transition(before, event);
+    if (after === before) return;
+    setConsult(after);
+    if (after.stage === "patient") {
+      setPatient(after.patient);
+      setAge(after.age);
+    }
+    if (after.stage === "confirmation")
+      setConfirmed(
+        after.findings
+          .filter(
+            (f) =>
+              f.status === "reported" && supportedSymptoms.includes(f.code),
+          )
+          .map((f) => f.code),
+      );
+    if (after.stage === "outcome" && before.stage !== "handoff") {
+      setDraft("");
+      stopSpeech();
+      void manager.cancel();
+      setCard(
+        buildCard(
+          after,
+          crypto.randomUUID(),
+          new Date().toISOString(),
+          language,
+          Boolean(demo),
+        ),
+      );
+    }
+  }
+  function reset() {
+    naturalVoiceFailed.current = false;
+    void manager.cancel();
+    stopSpeech();
+    setPast(undefined);
+    setPanel("home");
+    setConsult(initial());
+    setCard(undefined);
+    setDraft("");
+    setIntake(undefined);
+    setDemo(undefined);
+    setDemoFailure(0);
+    setConsent(false);
+    setInput(false);
+    setVoiceMessage("");
+    setVoiceTurns(false);
+    setRetryPrompt(0);
+  }
+  function goHome() {
+    reset();
+    navigate("/");
+  }
+  function open(next: Panel) {
+    reset();
+    navigate("/");
+    setPanel(next);
+  }
+  function selectLanguage(lang: Language) {
+    setVoiceTurns(false);
+    stopSpeech();
+    void manager.cancel();
+    setPreferences((value) => ({ ...value, language: lang }));
+    setModal(undefined);
+    if (
+      speak(languageNames[lang], locales[lang], preferences.rate, () =>
+        setSpeaking(false),
+      )
+    )
+      setSpeaking(true);
+  }
+  function read(text: string) {
+    if (speaking) {
+      stopSpeech();
+      return;
+    }
+    void manager.cancel();
+    const ok = speak(text, locales[language], preferences.rate, () =>
+      setSpeaking(false),
+    );
+    setSpeaking(ok);
+    setVoiceMessage(ok ? "" : t.noVoice);
+  }
+  function chooseDemo(value: Demo) {
+    setDemo(value);
+    setPanel("check");
+    setDraft(demos[language][value]);
+    setDemoFailure(value === "failure" ? 1 : 0);
+    setInput(true);
+  }
+  function listen() {
+    stopSpeech();
+    setVoiceMessage("");
+    void manager.start(consent, {
+      locale: locales[language],
+      waitForPause: stateRef.current.stage === "capture",
+      onPartial: ({ text }) => {
+        setDraft(text);
+        dispatch({ type: "partial", text: joinIntake(text) });
+      },
+      onFinal: ({ text, confidence, provisional }) => {
+        dispatch({ type: "partial", text: joinIntake(text) });
+        if (stateRef.current.outcome === "EMERGENCY") return;
+        setDraft(text);
+        if (
+          provisional ||
+          (confidence !== undefined && confidence > 0 && confidence < 0.6)
+        ) {
+          setVoiceTurns(false);
+          setVoiceMessage(t.heard);
+          setInput(true);
+          return;
+        }
+        acceptReply(text);
+      },
+      onError: (error) => {
+        setVoiceTurns(false);
+        if (error !== "silence") setInput(true);
+      },
+    });
+  }
+  function startVoice() {
+    if (demo) return;
+    if (!consent) {
+      setPanel("consent");
+      return;
+    }
+    if (voiceTurns) listen();
+    else {
+      setVoiceTurns(true);
+      setRetryPrompt(0);
+    }
+  }
+  function joinIntake(text: string) {
+    if (stateRef.current.stage !== "capture" || !intake) return text;
+    return [intake.text, text.trim()]
+      .filter(Boolean)
+      .join(/[.!?।]$/u.test(intake.text) ? " " : ". ");
+  }
+  function finishIntake(extra = "") {
+    const text = joinIntake(extra).trim();
+    if (!text) return;
+    stopSpeech();
+    void manager.cancel();
+    setIntake(undefined);
+    setDraft("");
+    setVoiceMessage("");
+    dispatch({ type: "describe", text });
+  }
+  function acceptReply(text: string) {
+    dispatch({ type: "partial", text: joinIntake(text) });
+    const current = stateRef.current;
+    if (current.outcome === "EMERGENCY") return;
+    const clearText = () => {
+      setDraft("");
+      setVoiceMessage("");
+      setRetryPrompt(0);
+    };
+    if (current.stage === "capture") {
+      if (intake && finishedDescribing(text, intake.question === "more")) {
+        finishIntake();
+        return;
+      }
+      const replyAnswer = plainAnswer(text);
+      const combined = intake && replyAnswer ? intake.text : joinIntake(text);
+      const report = extract(combined);
+      clearText();
+      setIntake({
+        text: combined,
+        question: !report.findings.some((f) => f.status === "reported")
+          ? "clarify"
+          : !intake && !report.duration
+            ? "onset"
+            : "more",
+        turn: (intake?.turn ?? 0) + 1,
+      });
+      return;
+    }
+    if (current.stage === "patient") {
+      const response = patientReply(text, copy.age);
+      const who = response.patient === "unknown" ? patient : response.patient;
+      dispatch({ type: "revise", text });
+      if (response.age !== undefined) {
+        clearText();
+        dispatch({ type: "patient", patient: who, age: response.age });
+        return;
+      }
+      if (who !== "unknown" && who !== patient) {
+        clearText();
+        setPatient(who);
+        return;
+      }
+    }
+    if (current.stage === "confirmation" || current.stage === "followup") {
+      dispatch({ type: "revise", text });
+      if (stateRef.current !== current) {
+        clearText();
+        return;
+      }
+      const activeQuestion =
+        current.stage === "followup"
+          ? questions(current)[current.questionIndex]
+          : undefined;
+      const value = activeQuestion
+        ? questionAnswer(activeQuestion, text)
+        : plainAnswer(text);
+      if (
+        current.stage === "confirmation" &&
+        value === "yes" &&
+        confirmed.length &&
+        !current.findings.some(
+          (f) => f.status === "conflict" || f.status === "uncertain",
+        )
+      ) {
+        clearText();
+        dispatch({ type: "confirm", codes: confirmed });
+        return;
+      }
+      if (current.stage === "followup" && value) {
+        clearText();
+        dispatch({ type: "answer", value });
+        return;
+      }
+    }
+    setVoiceMessage(t.turnRetry);
+    if (retryPrompt === 0 && voiceTurns) {
+      const generation = speechTurn.current;
+      const interaction: RepairInteraction =
+        current.stage === "followup"
+          ? "choice"
+          : current.stage === "confirmation"
+            ? "confirmation"
+            : "open_reply";
+      void clarificationStyle(
+        interaction,
+        Boolean(cloud.capabilities?.conversationHelp),
+      ).then((style) => {
+        if (generation !== speechTurn.current) return;
+        setRetryStyle(style);
+        setRetryPrompt(1);
+      });
+    } else {
+      setVoiceTurns(false);
+      setInput(true);
+    }
+  }
+  function beginEmergency() {
+    stopSpeech();
+    void manager.cancel();
+    setModal("emergency");
+  }
+  const toggle = (items: Symptom[], code: Symptom) =>
+    items.includes(code)
+      ? items.filter((value) => value !== code)
+      : [...items, code];
+  const voiceLabel =
+    voice.provider === "Wispr Flow"
+      ? "Voice by Wispr Flow"
+      : voice.provider === "Browser"
+        ? t.browser
+        : t.tapOnly;
+  const notice =
+    voice.error === "silence"
+      ? t.silence
+      : voice.error
+        ? t.voiceError
+        : voiceMessage;
+  const questionList = questions(state);
+  const question = questionList[state.questionIndex];
+  const spokenSymptoms = confirmed.map((code) => copy.symptom[code]).join(", ");
+  const followupContext =
+    question === "worsening" && spokenSymptoms
+      ? t.turnFocus.replace("{symptoms}", spokenSymptoms)
+      : "";
+  let standardCue: GuidePrompt | undefined;
+  if (state.stage === "capture" && !intake) standardCue = "intro";
+  if (state.stage === "patient")
+    standardCue = patient === "unknown" ? "patient" : "age";
+  if (state.stage === "confirmation" && !spokenSymptoms)
+    standardCue = "correct";
+  if (state.stage === "followup") standardCue = question;
+  let turnPrompt = standardCue ? guidePrompt(language, standardCue) : "";
+  const intakeQuestion =
+    intake?.question === "onset"
+      ? t.intakeOnset
+      : intake?.question === "clarify"
+        ? t.turnOneDetail
+        : t.intakeMore;
+  const intakeTurn = state.stage === "capture" ? intake?.turn : undefined;
+  if (intakeTurn) turnPrompt = intakeQuestion;
+  if (followupContext) turnPrompt = followupContext + " " + turnPrompt;
+  if (state.stage === "confirmation" && spokenSymptoms)
+    turnPrompt = t.turnReadback.replace("{symptoms}", spokenSymptoms);
+  if (state.stage === "outcome" && state.outcome)
+    turnPrompt =
+      copy.outcome[state.outcome] + ". " + copy.detail[state.outcome];
+  const naturalCue =
+    cloud.capabilities?.naturalVoice &&
+    naturalPrompts &&
+    !retryPrompt &&
+    !followupContext
+      ? standardCue
+      : undefined;
+  const repairPrompt =
+    retryStyle === "one_detail"
+      ? t.turnOneDetail
+      : retryStyle === "use_choices"
+        ? t.turnUseChoices
+        : t.turnRetry;
+  useEffect(() => {
+    listenLatest.current = listen;
+  });
+  useEffect(() => {
+    if (
+      !voiceTurns ||
+      !consent ||
+      demo ||
+      modal ||
+      panel !== "check" ||
+      pathname !== "/" ||
+      !turnPrompt
+    )
+      return;
+    void manager.cancel();
+    const generation = ++speechTurn.current;
+    const controller = new AbortController();
+    remotePlayback.current = controller;
+    const done = () => {
+      if (generation !== speechTurn.current) return;
+      setSpeaking(false);
+      if (state.stage !== "outcome") listenLatest.current();
+    };
+    setSpeaking(true);
+    const playLocally = () => {
+      if (generation !== speechTurn.current) return;
+      if (
+        !speak(
+          (retryPrompt ? repairPrompt + " " : "") + turnPrompt,
+          locales[language],
+          preferences.rate,
+          done,
+        )
+      ) {
+        done();
+        if (state.stage !== "outcome") setVoiceMessage(t.noVoice);
+      }
+    };
+    const playFallback = () => {
+      if (generation !== speechTurn.current) return;
+      if (standardCue === "intro" && !retryPrompt) {
+        void playRecordedIntro(
+          language,
+          preferences.rate,
+          controller.signal,
+        ).then((played) => {
+          if (played) done();
+          else playLocally();
+        });
+      } else playLocally();
+    };
+    if (naturalCue && !naturalVoiceFailed.current) {
+      void playGuidePrompt(
+        language,
+        naturalCue,
+        preferences.rate,
+        controller.signal,
+      ).then((played) => {
+        if (generation !== speechTurn.current) return;
+        if (played) done();
+        else {
+          naturalVoiceFailed.current = true;
+          playFallback();
+        }
+      });
+    } else playFallback();
+    return () => {
+      speechTurn.current++;
+      controller.abort();
+      stopLocalSpeech();
+    };
+  }, [
+    voiceTurns,
+    consent,
+    demo,
+    modal,
+    panel,
+    pathname,
+    turnPrompt,
+    state.stage,
+    language,
+    preferences.rate,
+    t.noVoice,
+    repairPrompt,
+    retryPrompt,
+    naturalCue,
+    standardCue,
+    intakeTurn,
+    manager,
+  ]);
+  const useManualInput = () => {
+    setVoiceTurns(false);
+    stopSpeech();
+    void manager.cancel();
+    setInput(true);
+  };
+  const choice = (
+    options: readonly Symptom[],
+    selected: Symptom[],
+    onSelect: (code: Symptom) => void,
+  ) => (
+    <div className="choice-grid">
+      {options.map((code) => (
+        <button
+          type="button"
+          key={code}
+          className="option"
+          aria-pressed={selected.includes(code)}
+          onClick={() => onSelect(code)}
+        >
+          <span>{copy.symptom[code]}</span>
+          {selected.includes(code) && <Check size={16} />}
+        </button>
+      ))}
+    </div>
+  );
+  const warningList = (allowPick: boolean) => (
+    <details className="warning-details">
+      <summary>{t.warningList}</summary>
+      {allowPick ? (
+        choice(warningSigns, [], (code) => dispatch({ type: "pick", code }))
+      ) : (
+        <ul>
+          {warningSigns.map((code) => (
+            <li key={code}>{copy.symptom[code]}</li>
+          ))}
+        </ul>
+      )}
+    </details>
+  );
+  const header = (title: string, hint?: string) => (
+    <div className="screen-heading">
+      <h1 tabIndex={-1}>{title}</h1>
+      {hint && <p className="muted">{hint}</p>}
+    </div>
+  );
+  const voiceControls = (compact = false) => (
+    <div className={compact ? "voice-block compact" : "voice-block"}>
+      <span className="provider">
+        <i />
+        {voiceLabel}
+      </span>
+      {speaking ? (
+        <button
+          className="mic-button"
+          type="button"
+          aria-label={t.stop}
+          onClick={useManualInput}
+        >
+          <Square size={24} />
+        </button>
+      ) : idleVoice ? (
+        <button
+          className="mic-button"
+          type="button"
+          aria-label={t.mic}
+          onClick={startVoice}
+        >
+          <Mic size={compact ? 24 : 37} />
+        </button>
+      ) : (
+        <button
+          className="mic-button recording"
+          type="button"
+          aria-label={t.stop}
+          onClick={() => void manager.stop()}
+          disabled={voice.status !== "listening"}
+        >
+          <Square fill="currentColor" size={24} />
+        </button>
+      )}
+      {voice.status === "listening" && voice.waveform && (
+        <div className="waveform" aria-hidden="true">
+          {voice.waveform.map((level, index) => (
+            <i
+              key={index}
+              style={{ height: Math.max(3, Math.min(25, level * 64)) }}
+            />
+          ))}
+        </div>
+      )}
+      <span role="status" className="voice-caption">
+        {speaking
+          ? t.turnSpeaking
+          : voice.status === "listening"
+            ? t.listening
+            : !idleVoice
+              ? t.processing
+              : t.mic}
+      </span>
+      {!idleVoice && (
+        <button
+          className="text-button"
+          onClick={() => {
+            useManualInput();
+            setDraft("");
+          }}
+        >
+          {t.cancel}
+        </button>
+      )}
+      {voiceTurns && (
+        <button className="text-button" onClick={useManualInput}>
+          {t.tap}
+        </button>
+      )}
+    </div>
+  );
+  const readButton = (text: string) => (
+    <button className="text-button" onClick={() => read(text)}>
+      {speaking ? <Square size={16} /> : <Volume2 size={19} />}{" "}
+      {speaking ? t.stop : t.repeat}
+    </button>
+  );
+  const replyText = () =>
+    input &&
+    !demo && (
+      <form
+        className="stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          useManualInput();
+          if (draft.trim()) acceptReply(draft);
+        }}
+      >
+        <label className="text-label">
+          <Keyboard size={18} />
+          {t.turnReply}
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={2}
+            maxLength={1200}
+          />
+        </label>
+        <button className="secondary" disabled={!draft.trim()}>
+          {t.turnSend}
+        </button>
+      </form>
+    );
+  const turnNotice = () =>
+    notice && (
+      <p className="feedback" role="status">
+        {notice}
+      </p>
+    );
+  const turnOptions = () =>
+    !demo && (
+      <>
+        {consent && voiceControls(true)}
+        {!input && !voiceTurns && (
+          <button className="text-button" onClick={useManualInput}>
+            <Keyboard size={18} />
+            {t.tap}
+          </button>
+        )}
+        {replyText()}
+        {turnNotice()}
+      </>
+    );
+  const back = () => {
+    if (past) {
+      setPast(undefined);
+      return;
+    }
+    if (state.stage === "handoff") {
+      dispatch({ type: "back" });
+      return;
+    }
+    if (
+      panel === "check" &&
+      state.stage !== "capture" &&
+      state.stage !== "outcome"
+    ) {
+      useManualInput();
+      dispatch({ type: "edit" });
+      return;
+    }
+    goHome();
+  };
+  function answer(value: Answer) {
+    if (draft.trim()) dispatch({ type: "partial", text: draft });
+    if (stateRef.current.outcome === "EMERGENCY") return;
+    void manager.cancel();
+    stopSpeech();
+    dispatch({ type: "answer", value });
+    setDraft("");
+    setVoiceMessage("");
+  }
+  let content: ReactNode;
+  if (past) content = <Handoff key={past.id} card={past} t={t} />;
+  else if (pathname === "/settings")
+    content = (
+      <Settings
+        copy={copy}
+        preferences={preferences}
+        set={setPreferences}
+        cloud={cloud}
+        onLanguage={selectLanguage}
+        onDemo={() => open("demo")}
+        voice={voiceLabel}
+      />
+    );
+  else if (pathname === "/history")
+    content = (
+      <History
+        copy={copy}
+        cloud={cloud.repository}
+        accountToken={cloud.session?.access_token}
+        onOpen={setPast}
+      />
+    );
+  else if (panel === "home")
+    content = (
+      <>
+        <Mascot />
+        <section className="home-copy">
+          <p className="tagline">
+            <span />
+            {t.tagline}
+          </p>
+          <h1 tabIndex={-1}>{t.welcome}</h1>
+          <p className="intro">{t.intro}</p>
+        </section>
+        <div className="home-actions">
+          <button
+            className="primary start-button"
+            onClick={() => open("consent")}
+          >
+            <Mic size={21} />
+            {t.start}
+            <span className="start-arrow">
+              <ArrowRight size={16} />
+            </span>
+          </button>
+          <button
+            className="secondary demo-button"
+            onClick={() => open("demo")}
+          >
+            <Play size={17} />
+            {t.demo}
+          </button>
+        </div>
+        <div className="home-trust">
+          <span>
+            <LockKeyhole size={13} />
+            {t.private}
+          </span>
+          <span>
+            <ShieldCheck size={14} />
+            {t.noAccount}
+          </span>
+        </div>
+      </>
+    );
+  else if (panel === "consent")
+    content = (
+      <div className="stack wide-gap">
+        <span className="screen-icon">
+          <ShieldCheck size={30} />
+        </span>
+        {header(t.consentTitle, t.consentBody)}
+        {readButton(t.consentBody + " " + t.voicePrivacy)}
+        <label className="consent-card">
+          <input
+            type="checkbox"
+            checked={consent}
+            onChange={(event) => setConsent(event.target.checked)}
+          />
+          <span>
+            <strong>{t.voiceConsent}</strong>
+            <small>{t.voicePrivacy}</small>
+          </span>
+        </label>
+        {cloud.capabilities?.naturalVoice && (
+          <label className="consent-card">
+            <input
+              type="checkbox"
+              checked={naturalPrompts}
+              onChange={(event) => setNaturalPrompts(event.target.checked)}
+            />
+            <span>
+              <strong>{t.naturalVoice}</strong>
+              <small>{t.naturalPrivacy}</small>
+            </span>
+          </label>
+        )}
+        <button
+          className="primary"
+          onClick={() => {
+            stopSpeech();
+            setInput(!consent);
+            setPanel("check");
+          }}
+        >
+          {t.next}
+          <ArrowRight size={19} />
+        </button>
+      </div>
+    );
+  else if (panel === "demo")
+    content = (
+      <div className="stack wide-gap">
+        <span className="screen-icon">
+          <Play size={27} />
+        </span>
+        {header(t.pickDemo, t.fiction)}
+        <div className="stack">
+          {demoOrder.map((value) => (
+            <button
+              key={value}
+              className="option demo-row"
+              onClick={() => chooseDemo(value)}
+            >
+              {value === "emergency" ? (
+                <TriangleAlert size={22} />
+              ) : (
+                <AudioLines size={22} />
+              )}
+              <span>{copy.demo[value]}</span>
+              <ChevronRight size={17} />
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  else {
+    let step: ReactNode;
+    if (state.stage === "capture")
+      step = (
+        <>
+          {header(
+            t.capture,
+            intake ? intakeQuestion : voiceTurns ? t.turnIntro : t.captureHint,
+          )}
+          {demo ? (
+            <label className="transcript-note">
+              {t.simVoice}
+              <blockquote>{demos[language][demo]}</blockquote>
+            </label>
+          ) : (
+            voiceControls()
+          )}
+          {notice && (
+            <p className="feedback" role="status">
+              {notice}
+            </p>
+          )}
+          {intake && (
+            <div className="transcript-note">
+              <strong>{t.intakeShared}</strong>
+              <p>{intake.text}</p>
+            </div>
+          )}
+          {intake && !input && (
+            <div className="stack">
+              <p className="muted">{t.intakeFinishHint}</p>
+              <button className="secondary" onClick={() => finishIntake(draft)}>
+                {t.intakeDone}
+                <ArrowRight size={19} />
+              </button>
+            </div>
+          )}
+          {demo === "failure" && demoFailure < 3 ? (
+            <div className="stack">
+              <p className="muted">{demoFailure === 1 ? t.heard : t.silence}</p>
+              <button
+                className="primary"
+                onClick={() => {
+                  setDemoFailure((value) => value + 1);
+                  if (demoFailure === 2) setDraft("");
+                }}
+              >
+                {demoFailure === 1 ? t.retry : t.tapOnly}
+              </button>
+            </div>
+          ) : (
+            <>
+              {!input && idleVoice && !voiceTurns && (
+                <button className="secondary" onClick={() => setInput(true)}>
+                  <Hand size={18} />
+                  {t.tap}
+                </button>
+              )}
+              {!input && draft && (
+                <p className="transcript-note" role="status">
+                  {draft}
+                </p>
+              )}
+              {input && (
+                <div className="stack">
+                  <label className="text-label">
+                    <Keyboard size={18} />
+                    {t.describe}
+                    <textarea
+                      disabled={!idleVoice}
+                      value={draft}
+                      onChange={(event) => setDraft(event.target.value)}
+                      rows={3}
+                      maxLength={1200}
+                    />
+                  </label>
+                  <h2 className="subheading">{t.chooseSymptoms}</h2>
+                  {choice(
+                    supportedSymptoms,
+                    state.findings.map((f) => f.code),
+                    (code) => {
+                      setDraft("");
+                      dispatch({ type: "pick", code });
+                    },
+                  )}
+                  {warningList(true)}
+                  <button
+                    className="primary"
+                    disabled={
+                      !idleVoice ||
+                      (!intake && !draft.trim() && !state.findings.length)
+                    }
+                    onClick={() => {
+                      if (intake) finishIntake(draft);
+                      else if (draft.trim()) {
+                        dispatch({ type: "describe", text: draft });
+                        if (
+                          stateRef.current.stage === "patient" &&
+                          demo &&
+                          demo !== "failure"
+                        ) {
+                          setAge("adult");
+                          if (stateRef.current.patient === "unknown")
+                            setPatient("self");
+                        }
+                      } else dispatch({ type: "next" });
+                      setVoiceMessage("");
+                    }}
+                  >
+                    {t.next}
+                    <ArrowRight size={19} />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </>
+      );
+    else if (state.stage === "patient")
+      step = (
+        <>
+          {header(t.patient, voiceTurns ? turnPrompt : undefined)}
+          <div className="choice-grid">
+            {patientOptions.map((value) => (
+              <button
+                className="option"
+                key={value}
+                aria-pressed={patient === value}
+                onClick={() => setPatient(value)}
+              >
+                {copy.patient[value]}
+              </button>
+            ))}
+          </div>
+          <label className="stack">
+            <strong>{t.age}</strong>
+            <select
+              value={age}
+              onChange={(event) => {
+                const value = event.target.value as Age;
+                setAge(value);
+                if (
+                  value === "infant" &&
+                  state.findings.some(
+                    (f) => f.code === "fever" && f.status !== "negated",
+                  )
+                )
+                  dispatch({ type: "patient", patient, age: value });
+              }}
+            >
+              {ages.map((value) => (
+                <option key={value} value={value}>
+                  {copy.age[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="primary"
+            onClick={() => {
+              stopSpeech();
+              void manager.cancel();
+              setDraft("");
+              dispatch({ type: "patient", patient, age });
+            }}
+          >
+            {t.next}
+            <ArrowRight size={19} />
+          </button>
+          {turnOptions()}
+        </>
+      );
+    else if (state.stage === "confirmation")
+      step = (
+        <>
+          {header(t.confirm, state.unsupported ? t.unsupported : t.confirmHint)}
+          {voiceTurns && <p className="transcript-note">{turnPrompt}</p>}
+          {state.findings.some(
+            (f) => f.status === "uncertain" || f.status === "conflict",
+          ) && (
+            <p className="transcript-note">
+              {t.uncertain} ·{" "}
+              {state.findings
+                .filter(
+                  (f) => f.status === "uncertain" || f.status === "conflict",
+                )
+                .map((f) => copy.symptom[f.code])
+                .join(", ")}
+            </p>
+          )}
+          {choice(supportedSymptoms, confirmed, (code) => {
+            if (voiceTurns) useManualInput();
+            setConfirmed((value) => toggle(value, code));
+          })}
+          {readButton(
+            [t.confirm, ...confirmed.map((code) => copy.symptom[code])].join(
+              ". ",
+            ),
+          )}
+          <button
+            className="primary"
+            onClick={() => {
+              stopSpeech();
+              void manager.cancel();
+              setDraft("");
+              dispatch({ type: "confirm", codes: confirmed });
+            }}
+          >
+            {t.next}
+            <ArrowRight size={19} />
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              useManualInput();
+              dispatch({ type: "edit" });
+            }}
+          >
+            {t.edit}
+          </button>
+          {turnOptions()}
+        </>
+      );
+    else if (state.stage === "followup")
+      step = (
+        <>
+          <p className="counter">
+            {state.questionIndex + 1} / {questionList.length}
+          </p>
+          {header(
+            copy.question[question],
+            voiceTurns ? followupContext : undefined,
+          )}
+          {readButton(copy.question[question])}
+          {question === "warning" && warningList(false)}
+          <div className="choice-grid">
+            {answerOptions.map((value) => (
+              <button
+                className="option"
+                disabled={!idleVoice}
+                key={value}
+                onClick={() => answer(value)}
+              >
+                {t[value]}
+              </button>
+            ))}
+          </div>
+          {draft && !input && (
+            <p className="transcript-note" role="status">
+              {draft} · {t.heard}
+            </p>
+          )}
+          {turnOptions()}
+        </>
+      );
+    else if (state.stage === "outcome" && state.outcome) {
+      const outcome = state.outcome;
+      const ResultIcon =
+        outcome === "EMERGENCY"
+          ? TriangleAlert
+          : outcome === "DOCTOR_TODAY"
+            ? HeartPulse
+            : outcome === "DOCTOR_FEW_DAYS"
+              ? ClipboardPlus
+              : ShieldCheck;
+      step = (
+        <>
+          <section
+            className={"result " + outcome}
+            aria-live={outcome === "EMERGENCY" ? "assertive" : "polite"}
+          >
+            <span className="result-icon">
+              <ResultIcon size={29} />
+            </span>
+            <p className="counter">{t.guidance}</p>
+            {header(copy.outcome[outcome], copy.detail[outcome])}
+            {state.warnings.length > 0 && (
+              <ul>
+                {state.warnings.map((code) => (
+                  <li key={code}>{copy.symptom[code]}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {outcome === "EMERGENCY" && <Calls t={t} />}
+          {readButton(copy.outcome[outcome] + ". " + copy.detail[outcome])}
+          <button
+            className={outcome === "EMERGENCY" ? "secondary" : "primary"}
+            onClick={() => {
+              stopSpeech();
+              dispatch({ type: "handoff" });
+            }}
+          >
+            <ClipboardPlus size={21} />
+            {t.handoff}
+          </button>
+          {notice && (
+            <p role="status" className="feedback">
+              {notice}
+            </p>
+          )}
+          <p className="muted small">{t.prototype}</p>
+        </>
+      );
+    } else if (state.stage === "handoff" && card)
+      step = (
+        <>
+          <Handoff
+            key={card.id}
+            card={card}
+            t={t}
+            save={() => localHistory.save(card)}
+            cloudSave={
+              cloud.repository && !card.demo
+                ? async () => {
+                    await cloud.repository!.consent(true);
+                    await cloud.repository!.save(card);
+                  }
+                : undefined
+            }
+          />
+          <button className="secondary handoff-actions" onClick={goHome}>
+            {t.new}
+          </button>
+        </>
+      );
+    content = (
+      <div className="stack wide-gap">
+        {demo && (
+          <span className="demo-badge">
+            <CircleHelp size={15} />
+            {t.fiction} · {copy.demo[demo]}
+          </span>
+        )}
+        {state.stage !== "handoff" && (
+          <div className="stepbar" aria-hidden="true">
+            {Array.from({ length: 5 }, (_, index) => (
+              <i key={index} data-active={index <= stepFor[state.stage]} />
+            ))}
+          </div>
+        )}
+        {step}
+      </div>
+    );
+  }
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        {t.next}
+      </a>
+      <Shell
+        t={t}
+        lang={language}
+        panel={activePanel || Boolean(past)}
+        onBack={back}
+        onLanguage={() => {
+          setVoiceTurns(false);
+          stopSpeech();
+          void manager.cancel();
+          setModal("language");
+        }}
+        onEmergency={beginEmergency}
+      >
+        {content}
+      </Shell>
+      {modal === "language" && (
+        <Dialog
+          title={t.language}
+          close={() => setModal(undefined)}
+          label={t.close}
+        >
+          <LanguageChoices selected={language} select={selectLanguage} />
+        </Dialog>
+      )}
+      {modal === "emergency" && (
+        <Dialog
+          title={t.emergency}
+          close={() => setModal(undefined)}
+          label={t.close}
+        >
+          <p>{t.warningCall}</p>
+          <Calls t={t} />
+        </Dialog>
+      )}
+    </>
+  );
+}
