@@ -159,3 +159,12 @@ The next product milestone is supervised testing on real Android and iOS devices
 
 - Production advertises a connected Supabase project, but a normal History request returns `400 INVALID_INPUT` before authentication. The Vercel request helper retains the original rewrite query and its internal routing parameter after Aarika normalizes the URL. The local fix lets Express parse the normalized query and keeps strict validation of caller parameters.
 - The regression reproduced the hosted `400` before the fix and now reaches authentication for a valid History query while rejecting duplicate offsets. Type checking, lint, formatting, OpenAPI drift verification, the Vercel build, 107 automated tests, and 11 relevant mobile browser tests passed. Production deployment and an authenticated live save remain pending.
+
+## Google-only login screen and profile page
+
+- Replaced the in-flow sign-in panel with a full-screen **LoginPage** (`apps/web/src/components/LoginPage.tsx`): split layout with an animated teal brand panel (decorative SVG circles, feature highlights) on desktop and a card form panel on all sizes. Shows only the **Continue with Google** button (no email/password). Includes a "Continue as guest" fallback below a divider, an error state, and a privacy disclaimer.
+- Added a **ProfilePage** (`apps/web/src/components/ProfilePage.tsx`): displays the signed-in user's Google avatar (or initials fallback), name, and email, then three action cards — Start health check (teal primary), History, and Settings — plus a sign-out link at the bottom.
+- **"Get Started"** on the homepage now routes to `LoginPage` for unauthenticated users and directly to `ProfilePage` for authenticated users (profile panel replaces the old signIn → consent shortcut).
+- Added `login-page`, `google-signin-btn`, `login-brand-panel`, `profile-page`, `profile-action`, `profile-avatar` and related CSS (~400 lines) to `styles.css` matching the existing elevation tokens, brand teal, and reduced-motion safeguards.
+- Removed unused `LogIn` icon and `SignInForm` import from `App.tsx`; `SignInForm` remains available but is no longer used in the main app flow.
+- Verified with `tsc --noEmit`, `eslint`, `npm run build:vercel`, and 107 Vitest tests (all passing).

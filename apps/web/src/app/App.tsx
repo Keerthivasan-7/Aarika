@@ -8,7 +8,6 @@ import {
   Hand,
   HeartPulse,
   Keyboard,
-  LogIn,
   Mic,
   Phone,
   Play,
@@ -99,13 +98,14 @@ import { Handoff } from "../components/Handoff";
 import { CarePage } from "../components/CarePage";
 import { History } from "../components/History";
 import { Settings } from "../components/Settings";
-import { SignInForm } from "../components/SignInForm";
+import { LoginPage } from "../components/LoginPage";
+import { ProfilePage } from "../components/ProfilePage";
 import { useCloud } from "../hooks/useCloud";
 import { usePreferences } from "../hooks/usePreferences";
 import { localHistory } from "../repositories/history";
 import { clarificationStyle } from "../services/conversationHelp";
 
-type Panel = "home" | "signIn" | "consent" | "check" | "demo";
+type Panel = "home" | "signIn" | "profile" | "consent" | "check" | "demo";
 type Modal = "language" | "emergency" | undefined;
 type Demo = keyof typeof demos.en;
 const demoOrder: Demo[] = ["emergency", "fever", "cold", "failure", "mixed"];
@@ -409,7 +409,8 @@ export function App() {
     setPanel(next);
   }
   function startCheck() {
-    open(cloud.session ? "consent" : "signIn");
+    if (cloud.session) open("profile");
+    else open("signIn");
   }
   function speakPresetOrDevice(
     lang: Language,
@@ -1411,43 +1412,25 @@ export function App() {
       );
   else if (panel === "signIn")
     content = (
-      <div className="stack wide-gap">
-        <span className="screen-icon">
-          <LogIn size={28} aria-hidden="true" />
-        </span>
-        {header(t.signIn)}
-        {cloud.loading ? (
-          <p role="status" className="muted">
-            {t.cloudLoading}
-          </p>
-        ) : cloud.session ? (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => open("consent")}
-          >
-            {t.start}
-          </button>
-        ) : cloud.client ? (
-          <SignInForm
-            client={cloud.client}
-            t={t}
-            onSignedIn={() => navigate("/settings")}
-          />
-        ) : (
-          <p className="muted">{t.cloudOff}</p>
-        )}
-        {!cloud.session && (
-          <button
-            type="button"
-            className={cloud.client ? "secondary" : "primary"}
-            onClick={() => open("consent")}
-          >
-            {t.continueGuest}
-            <ArrowRight size={18} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      <LoginPage
+        copy={copy}
+        client={cloud.client}
+        signInFailed={cloud.signInFailed}
+        onBack={() => setPanel("home")}
+        onContinueGuest={() => open("consent")}
+      />
+    );
+  else if (panel === "profile" && cloud.session && cloud.client)
+    content = (
+      <ProfilePage
+        copy={copy}
+        session={cloud.session}
+        client={cloud.client}
+        onStartCheck={() => open("consent")}
+        onHistory={() => navigate("/history")}
+        onSettings={() => navigate("/settings")}
+        onSignOut={() => setPanel("home")}
+      />
     );
   else if (panel === "consent")
     content = (
